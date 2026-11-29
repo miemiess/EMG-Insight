@@ -168,7 +168,10 @@ hardware/
 
 驱动在 [components/ads1292/](components/ads1292/)，接口见 [ads1292.h](components/ads1292/include/ads1292.h)。以芯片手册为准（[ads1292 芯片手册.pdf](vendor/ADS1292模块资料包/5%20电子硬件/ads1292%20芯片手册.pdf)），以下是驱动里处理过的要点，改代码时注意不要破坏：
 
-- **SPI 模式 1**（CPOL=0，CPHA=1），默认 2 MHz。
+- **SPI 模式 1**（CPOL=0，CPHA=1）。和厂家代码一样分两档速度：命令和寄存器用 2 MHz（`ADS1292_SPI_CLOCK_KHZ`），每次 DRDY 后读 9 字节数据用 8 MHz（`ADS1292_SPI_DATA_CLOCK_KHZ`，芯片上限 20 MHz）；出现坏帧时先降低数据时钟。
+- **硬件复位：** 初始化时先把 PWDN 拉低 50 ms 再拉高，等 150 ms 后发 `RESET`、`SDATAC`、`STOP`（参照厂家代码）。芯片停在上一次运行的连续采集状态时，也能可靠地重新初始化。
+- **导联脱落检测：** 输入选“Electrodes”时默认开启（`ADS1292_LEAD_OFF`），寄存器取厂家的值（CONFIG2 0xE0、LOFF 0xF0、LOFF_SENS 0x0F、RLD_SENS 0x3F）。每个样本状态字的 bit 19–15 是 RLD、IN2N、IN2P、IN1N、IN1P 的脱落标志；串口每秒输出 `loff 0x..`，屏幕显示 `LEAD OFF 1P 1N ...`。不贴电极时为 `0x1F`，CH1 顶到满量程。
+- **采集任务里不打印、不画屏：** 每秒一行约 150 字符，在 115200 波特率下会超出 UART 的 128 字节硬件缓冲，`printf` 会阻塞几毫秒，在 2000 SPS 下丢样本（实测每秒丢 3 个）。采集任务只把统计快照放进队列，由低优先级的 `report` 任务打印和刷屏。
 - **多字节命令的每个字节之间要间隔 4 tCLK**（内部 512 kHz 时钟下约 7.8 µs），所以 CS 由驱动手动控制，逐字节发送并延时 8 µs。
 - **上电默认是连续读数（RDATAC）模式，读写寄存器前必须先发 `SDATAC`（0x11）。**
 - **时钟：** 模块 V1.1 的 CLKSEL 由 10 kΩ 下拉，CLK 上接了 2.048 MHz 有源晶振（SiT8008，见模块原理图）。这时必须把 `LOFF_STAT`（0x08）的 CLK_DIV 位置 1（写 0x40，与厂家代码一致），否则所有采样率都会变成设定值的 4 倍：设 2000 SPS 实际是 8000 SPS，表现为漏读和坏帧不断增加。驱动按 CLKSEL 是否由 GPIO 控制自动选择 CLK_DIV，并在配置后回读校验。

@@ -32,7 +32,8 @@ static const char *TAG = "ads1292";
 #define VREF_UV     2420000.0f
 
 struct ads1292_dev_t {
-    spi_device_handle_t spi;
+    spi_device_handle_t spi;      /* commands and registers (slow, byte gaps in software) */
+    spi_device_handle_t spi_data; /* sample frames in RDATAC (fast); may equal spi */
     ads1292_config_t cfg;
     SemaphoreHandle_t drdy_sem;
     volatile uint32_t drdy_count; /* incremented in ISR */
@@ -100,12 +101,12 @@ static esp_err_t read_frame(struct ads1292_dev_t *dev, uint8_t frame[FRAME_BYTES
         .tx_buffer = zeros,
         .rx_buffer = frame,
     };
-    ESP_RETURN_ON_ERROR(spi_device_acquire_bus(dev->spi, portMAX_DELAY), TAG, "acquire bus");
+    /* No decode gaps are needed while reading data, so this uses the fast device. */
+    ESP_RETURN_ON_ERROR(spi_device_acquire_bus(dev->spi_data, portMAX_DELAY), TAG, "acquire bus");
     gpio_set_level(dev->cfg.cs, 0);
-    esp_err_t err = spi_device_polling_transmit(dev->spi, &t);
-    esp_rom_delay_us(T_DECODE_US);
+    esp_err_t err = spi_device_polling_transmit(dev->spi_data, &t);
     gpio_set_level(dev->cfg.cs, 1);
-    spi_device_release_bus(dev->spi);
+    spi_device_release_bus(dev->spi_data);
     return err;
 }
 
@@ -178,6 +179,12 @@ esp_err_t ads1292_init(const ads1292_config_t *cfg, ads1292_handle_t *out_dev)
         .queue_size = 1,
     };
     ESP_GOTO_ON_ERROR(spi_bus_add_device(cfg->host, &dev_conf, &dev->spi), err, TAG, "add SPI device");
+    dev->spi_data = dev->spi;
+    if (cfg->data_clock_hz > 0 && cfg->data_clock_hz != cfg->clock_hz) {
+        spi_device_interface_config_t data_conf = dev_conf;
+        data_conf.clock_speed_hz = cfg->data_clock_hz;
+        ESP_GOTO_ON_ERROR(spi_bus_add_device(cfg->host, &data_conf, &dev->spi_data), err, TAG, "add SPI data device");
+    }
 
     dev->drdy_sem = xSemaphoreCreateBinary();
     ESP_GOTO_ON_FALSE(dev->drdy_sem, ESP_ERR_NO_MEM, err, TAG, "semaphore");
@@ -186,12 +193,22 @@ esp_err_t ads1292_init(const ads1292_config_t *cfg, ads1292_handle_t *out_dev)
     ESP_GOTO_ON_ERROR(gpio_isr_handler_add(cfg->drdy, drdy_isr, dev), err, TAG, "DRDY ISR");
     isr_added = true;
 
-    /* Power-on reset time plus margin, then software reset (needs 18 tCLK afterwards). */
+    /*
+     * Hardware reset as in the vendor code: hold PWDN/RESET low (power-down), release, wait.
+     * This also recovers a chip left running by a previous firmware run or a failed init.
+     * 150 ms covers the power-on time (2^18 tCLK = 128 ms at 2.048 MHz).
+     */
+    if (pin_used(cfg->pwdn)) {
+        gpio_set_level(cfg->pwdn, 0);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        gpio_set_level(cfg->pwdn, 1);
+    }
     vTaskDelay(pdMS_TO_TICKS(150));
     ESP_GOTO_ON_ERROR(send_cmd(dev, CMD_RESET), err, TAG, "RESET");
     vTaskDelay(pdMS_TO_TICKS(2));
     /* The chip powers up in RDATAC mode; registers are only accessible after SDATAC. */
     ESP_GOTO_ON_ERROR(send_cmd(dev, CMD_SDATAC), err, TAG, "SDATAC");
+    ESP_GOTO_ON_ERROR(send_cmd(dev, CMD_STOP), err, TAG, "STOP");
 
     uint8_t id = 0;
     ESP_GOTO_ON_ERROR(ads1292_read_id(dev, &id), err, TAG, "read ID");
@@ -207,6 +224,7 @@ esp_err_t ads1292_init(const ads1292_config_t *cfg, ads1292_handle_t *out_dev)
 err:
     if (isr_added) gpio_isr_handler_remove(cfg->drdy);
     if (dev->drdy_sem) vSemaphoreDelete(dev->drdy_sem);
+    if (dev->spi_data && dev->spi_data != dev->spi) spi_bus_remove_device(dev->spi_data);
     if (dev->spi) spi_bus_remove_device(dev->spi);
     free(dev);
     return ret;
@@ -219,6 +237,7 @@ esp_err_t ads1292_deinit(ads1292_handle_t dev)
         ads1292_stop(dev);
     }
     gpio_isr_handler_remove(dev->cfg.drdy);
+    if (dev->spi_data != dev->spi) spi_bus_remove_device(dev->spi_data);
     spi_bus_remove_device(dev->spi);
     vSemaphoreDelete(dev->drdy_sem);
     free(dev);
@@ -232,15 +251,22 @@ esp_err_t ads1292_configure(ads1292_handle_t dev, const ads1292_settings_t *s)
     ESP_RETURN_ON_FALSE(!dev->running, ESP_ERR_INVALID_STATE, TAG, "stop the device first");
 
     const uint8_t chset = (uint8_t)((s->pga << 4) | s->input);
+    /* Lead-off values follow the vendor code (CONFIG2 0xE3, LOFF 0xF0, LOFF_SENS 0x0F, RLD_SENS 0x3F). */
+    uint8_t config2 = 0xA0;                                 /* bit7=1, ref buffer on, VREF 2.42 V */
+    if (s->lead_off) config2 |= 0x40;                       /* PDB_LOFF_COMP: lead-off comparators on */
+    if (s->input == ADS1292_INPUT_TEST) config2 |= 0x03;    /* internal 1 Hz test signal */
+    uint8_t rld_sens = 0x00;
+    if (s->rld_enable) rld_sens = 0x2F;                     /* PDB_RLD, sense IN1P/N, IN2P/N */
+    if (s->rld_enable && s->lead_off) rld_sens |= 0x10;     /* RLD_LOFF_SENS */
     /* Registers 0x01..0x07 */
     const uint8_t block[] = {
         (uint8_t)s->rate,                                   /* CONFIG1: continuous conversion */
-        (uint8_t)(0xA0 | (s->input == ADS1292_INPUT_TEST ? 0x03 : 0x00)), /* CONFIG2: bit7=1, ref buffer on, VREF 2.42 V, [1 Hz test] */
-        0x10,                                               /* LOFF: bit4 must be 1, lead-off off */
+        config2,                                            /* CONFIG2 */
+        (uint8_t)(s->lead_off ? 0xF0 : 0x10),               /* LOFF: bit4=1; COMP_TH 70 %, 6 nA, DC */
         chset,                                              /* CH1SET */
         chset,                                              /* CH2SET */
-        (uint8_t)(s->rld_enable ? 0x2F : 0x00),             /* RLD_SENS: buffer on, sense IN1P/N, IN2P/N */
-        0x00,                                               /* LOFF_SENS */
+        rld_sens,                                           /* RLD_SENS */
+        (uint8_t)(s->lead_off ? 0x0F : 0x00),               /* LOFF_SENS: current sources on IN1P/N, IN2P/N */
     };
     /*
      * LOFF_STAT bit 6 CLK_DIV must match the clock source, otherwise every data rate is off by 4x:

@@ -88,6 +88,7 @@ static void display_task(void *arg)
     uint32_t shown_stats = 0, shown_dev = 0, shown_fault = 0;
     display_stats_t prev = {0};
     bool have_prev = false;
+    char loff_word[32];
 
     for (;;) {
         display_stats_t st;
@@ -134,6 +135,15 @@ static void display_task(void *arg)
             } else if (have_prev && (st.dropped_total != prev.dropped_total || st.bad_total != prev.bad_total)) {
                 word = "DROP / BAD FRAME";
                 color = LCD_YELLOW;
+            } else if (st.lead_off_checked && st.lead_off_bits) {
+                /* e.g. "LEAD OFF 1P 1N RLD": which electrode to press or re-gel */
+                static const char *names[] = {" 1P", " 1N", " 2P", " 2N", " RLD"};
+                strlcpy(loff_word, "LEAD OFF", sizeof(loff_word));
+                for (int b = 0; b < 5; b++) {
+                    if (st.lead_off_bits & (1u << b)) strlcat(loff_word, names[b], sizeof(loff_word));
+                }
+                word = loff_word;
+                color = LCD_ORANGE;
             } else if (saturated) {
                 word = "SATURATED";
                 color = LCD_ORANGE;

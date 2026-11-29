@@ -22,6 +22,8 @@ typedef struct {
     uint32_t dropped_total;  /* cumulative, from ads1292_dropped_samples() */
     uint32_t bad_total;      /* cumulative frames with a wrong status header */
     uint32_t timeouts_total; /* cumulative 100 ms periods without DRDY */
+    bool lead_off_checked;   /* lead-off detection enabled */
+    uint8_t lead_off_bits;   /* OR of ADS1292_LOFF_* over the period */
     float min_uv[2], max_uv[2], mean_uv[2];
 } display_stats_t;
 

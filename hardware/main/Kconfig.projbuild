@@ -28,9 +28,18 @@ menu "ADS1292 Configuration"
         default -1
 
     config ADS1292_SPI_CLOCK_KHZ
-        int "SPI clock (kHz)"
+        int "SPI clock for commands and registers (kHz)"
         range 100 8000
         default 2000
+
+    config ADS1292_SPI_DATA_CLOCK_KHZ
+        int "SPI clock for sample frames (kHz)"
+        range 100 16000
+        default 8000
+        help
+            Used only for reading the 9-byte frame after each DRDY, like the vendor
+            code (slow for registers, fast for data). The chip allows up to 20 MHz;
+            with short Dupont wires 8 MHz leaves margin. Lower it if "bad" frames appear.
 
     choice ADS1292_DATA_RATE
         prompt "Data rate"
@@ -101,5 +110,15 @@ menu "ADS1292 Configuration"
     config ADS1292_RLD_ENABLE
         bool "Enable right-leg drive"
         default y
+
+    config ADS1292_LEAD_OFF
+        bool "Lead-off detection (electrode input only)"
+        depends on ADS1292_INPUT_NORMAL
+        default y
+        help
+            6 nA DC current sources and comparators on every electrode, as in the
+            vendor code. A loose or dry electrode is reported per second on the
+            serial log and on the screen. The small DC offset it creates is removed
+            by the 20 Hz high-pass filter in the analysis.
 
 endmenu

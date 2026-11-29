@@ -70,9 +70,17 @@ typedef enum {
     ADS1292_INPUT_TEST    = 0x5, /* internal 1 Hz square wave, about +/-1 mV */
 } ads1292_input_t;
 
+/* Lead-off bits (LOFF_STAT[4:0]), see ads1292_lead_off_bits() */
+#define ADS1292_LOFF_IN1P     0x01
+#define ADS1292_LOFF_IN1N     0x02
+#define ADS1292_LOFF_IN2P     0x04
+#define ADS1292_LOFF_IN2N     0x08
+#define ADS1292_LOFF_RLD      0x10
+
 typedef struct {
     spi_host_device_t host; /* bus already initialized by the caller */
-    int clock_hz;           /* SCLK, e.g. 2 MHz */
+    int clock_hz;           /* SCLK for commands and registers, e.g. 2 MHz (byte gaps are added in software) */
+    int data_clock_hz;      /* SCLK for sample frames in RDATAC (chip max 20 MHz); 0 = same as clock_hz */
     gpio_num_t cs;          /* required */
     gpio_num_t drdy;        /* required, falling edge = new sample */
     gpio_num_t start;       /* optional (GPIO_NUM_NC -> START/STOP commands) */
@@ -85,16 +93,26 @@ typedef struct {
     ads1292_pga_t pga;      /* applied to both channels */
     ads1292_input_t input;  /* applied to both channels */
     bool rld_enable;        /* right-leg drive from both channels */
+    bool lead_off;          /* DC lead-off detection (6 nA, 70 % threshold) on IN1P/N, IN2P/N and RLD;
+                               only meaningful with ADS1292_INPUT_NORMAL. The DC offset it adds is
+                               removed by the 20 Hz high-pass in the analysis. */
 } ads1292_settings_t;
 
 typedef struct {
-    uint32_t status;        /* 24-bit status word, top nibble 0xC when valid */
+    uint32_t status;        /* 24-bit status word: 1100 + LOFF_STAT[4:0] + GPIO[1:0] + 13 zeros */
     int32_t ch[2];          /* sign-extended 24-bit ADC codes */
 } ads1292_sample_t;
 
+/* Lead-off flags of one sample (ADS1292_LOFF_*), valid when lead-off detection is enabled. */
+static inline uint8_t ads1292_lead_off_bits(const ads1292_sample_t *s)
+{
+    return (uint8_t)((s->status >> 15) & 0x1F);
+}
+
 typedef struct ads1292_dev_t *ads1292_handle_t;
 
-/* Add the device to the bus, reset it, leave it in SDATAC mode and check the ID. */
+/* Add the device to the bus, reset it (PWDN pulse if connected, then RESET command),
+ * leave it stopped in SDATAC mode and check the ID. Safe to call again after a failure. */
 esp_err_t ads1292_init(const ads1292_config_t *cfg, ads1292_handle_t *out_dev);
 esp_err_t ads1292_deinit(ads1292_handle_t dev);
 
