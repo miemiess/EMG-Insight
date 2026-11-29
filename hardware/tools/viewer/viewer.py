@@ -6,7 +6,8 @@ Run from the repository root:
 
 Shows both channels live (raw or 20-450 Hz + 50 Hz notch, the same causal filter design as
 the analysis code), the spectrum with MNF/MDF, per-second RMS and MDF trends, lead-off status
-and link quality. Records lossless raw ADC codes in the layout of the collection guide.
+and link quality. Recording happens only in acquisition mode (wizard.py), which guides the
+operator through the collection guide and stores lossless raw ADC codes.
 Protocol: hardware/docs/通信协议.md.
 """
 from __future__ import annotations
@@ -26,7 +27,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dsp  # noqa: E402
 import protocol as P  # noqa: E402
-from recording import Recorder, next_session_dir  # noqa: E402
+from recording import Recorder  # noqa: E402
+from wizard import AcquisitionWizard, FreePanel  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DATA_ROOT = REPO_ROOT / "data" / "raw" / "AD1292"
@@ -88,44 +90,6 @@ class SerialReader(QtCore.QThread):
         self.wait(1000)
 
 
-# ----------------------------------------------------------------------------- record dialog
-class RecordDialog(QtWidgets.QDialog):
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("开始录制")
-        form = QtWidgets.QFormLayout(self)
-        self.subject = QtWidgets.QLineEdit("S01")
-        self.recording = QtWidgets.QComboBox()
-        self.recording.setEditable(True)
-        self.recording.addItems(["trial_5", "MVC_R", "trial_6", "MVC_L", "rest", "test"])
-        self.root = QtWidgets.QLineEdit(str(DEFAULT_DATA_ROOT))
-        browse = QtWidgets.QPushButton("…")
-        browse.clicked.connect(self._browse)
-        root_row = QtWidgets.QHBoxLayout()
-        root_row.addWidget(self.root)
-        root_row.addWidget(browse)
-        self.load_kg = QtWidgets.QLineEdit()
-        self.arm = QtWidgets.QComboBox()
-        self.arm.addItems(["R", "L"])
-        self.notes = QtWidgets.QLineEdit()
-        form.addRow("被测者编号", self.subject)
-        form.addRow("录音名称", self.recording)
-        form.addRow("数据根目录", root_row)
-        form.addRow("手臂", self.arm)
-        form.addRow("负荷 kg", self.load_kg)
-        form.addRow("备注", self.notes)
-        form.addRow(QtWidgets.QLabel("同一次运行内，同一被测者的录音放在同一个 session 目录下。"))
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
-
-    def _browse(self) -> None:
-        d = QtWidgets.QFileDialog.getExistingDirectory(self, "数据根目录", self.root.text())
-        if d:
-            self.root.setText(d)
-
-
 # ----------------------------------------------------------------------------- main window
 class Viewer(QtWidgets.QMainWindow):
     def __init__(self) -> None:
@@ -136,7 +100,8 @@ class Viewer(QtWidgets.QMainWindow):
         self.info: P.DeviceInfo | None = None
         self.versions = {"hw": "", "sw": ""}
         self.recorder: Recorder | None = None
-        self.sessions: dict[tuple[str, str], Path] = {}
+        self.data_root = DEFAULT_DATA_ROOT
+        self.acq_mode = False
         self._reset_stream_state(4000)
         self.counters = dict(lost=0, crc=0, decode=0, frames=0)
         self.link_stats: P.LinkStats | None = None
@@ -161,6 +126,7 @@ class Viewer(QtWidgets.QMainWindow):
         self.trend_mdf: deque = deque(maxlen=TREND_POINTS)
         self.loff_second = 0
         self.loff_shown = 0
+        self.loff_history: deque = deque(maxlen=10)  # per-second OR of lead-off flags
         self.dirty = True
 
     # ------------------------------------------------------------------ UI
@@ -192,10 +158,21 @@ class Viewer(QtWidgets.QMainWindow):
         self.apply_btn.clicked.connect(self._apply_params)
         self.stream_btn = QtWidgets.QPushButton("开始采集")
         self.stream_btn.clicked.connect(self._toggle_stream)
+        self.acq_kind = QtWidgets.QComboBox()
+        for text, key in (("普通录制", "free"), ("Zenodo 采集", "zenodo"), ("MY 采集", "my")):
+            self.acq_kind.addItem(text, key)
+        self.acq_kind.setCurrentIndex(1)
+        self.acq_kind.setToolTip("普通录制：手动开始/停止；Zenodo 采集：按 Zenodo trial_5/6 协议分步引导；"
+                                 "MY 采集：按自己设定的弯举方案分步引导")
+        self.acq_btn = QtWidgets.QPushButton("采集模式")
+        self.acq_btn.setCheckable(True)
+        self.acq_btn.setToolTip("按采集指南一步步完成静息检查、MVC、疲劳试验并录制")
+        self.acq_btn.setStyleSheet("QPushButton:checked { background:#1565c0; color:white; }")
+        self.acq_btn.toggled.connect(self.set_acq_mode)
         for w in (QtWidgets.QLabel("端口"), self.port_box, refresh, self.baud_box, self.connect_btn,
                   _vline(), QtWidgets.QLabel("采样率"), self.rate_box, QtWidgets.QLabel("量程"),
                   self.range_box, QtWidgets.QLabel("输入"), self.input_box, self.apply_btn, _vline(),
-                  self.stream_btn):
+                  self.stream_btn, _vline(), self.acq_kind, self.acq_btn):
             row1.addWidget(w)
         row1.addStretch(1)
         root.addLayout(row1)
@@ -209,17 +186,8 @@ class Viewer(QtWidgets.QMainWindow):
         self.filter_chk = QtWidgets.QCheckBox("滤波 20–450 Hz + 50 Hz 陷波")
         self.filter_chk.setChecked(True)
         self.filter_chk.toggled.connect(lambda: setattr(self, "dirty", True))
-        self.record_btn = QtWidgets.QPushButton("开始录制…")
-        self.record_btn.clicked.connect(self._toggle_record)
-        self.marker_btn = QtWidgets.QPushButton("标记 (M)")
-        self.marker_btn.clicked.connect(self._marker)
-        self.rate1_btn = QtWidgets.QPushButton("疲劳 1 (1)")
-        self.rate1_btn.clicked.connect(lambda: self._rating(1))
-        self.rate2_btn = QtWidgets.QPushButton("疲劳 2 (2)")
-        self.rate2_btn.clicked.connect(lambda: self._rating(2))
-        self.record_label = QtWidgets.QLabel("未录制")
-        for w in (QtWidgets.QLabel("显示窗口"), self.window_box, self.filter_chk, _vline(), self.record_btn,
-                  self.marker_btn, self.rate1_btn, self.rate2_btn, self.record_label):
+        self.record_label = QtWidgets.QLabel("未录制（录制请进入采集模式）")
+        for w in (QtWidgets.QLabel("显示窗口"), self.window_box, self.filter_chk, _vline(), self.record_label):
             row2.addWidget(w)
         row2.addStretch(1)
         root.addLayout(row2)
@@ -262,7 +230,19 @@ class Viewer(QtWidgets.QMainWindow):
         split.addWidget(self.time_plots)
         split.addWidget(side)
         split.setSizes([900, 500])
-        root.addWidget(split, 1)
+        self.side_panel = side
+        self.panels = {"free": FreePanel(self), "zenodo": AcquisitionWizard(self, "zenodo"),
+                       "my": AcquisitionWizard(self, "my")}
+        self.panel_stack = QtWidgets.QStackedWidget()
+        for panel in self.panels.values():
+            panel.finished.connect(lambda: self.acq_btn.setChecked(False))
+            self.panel_stack.addWidget(panel)
+        self.panel = self.panels["zenodo"]
+        self.panel_stack.hide()
+        self.main_split = QtWidgets.QSplitter()
+        self.main_split.addWidget(self.panel_stack)
+        self.main_split.addWidget(split)
+        root.addWidget(self.main_split, 1)
 
         # status
         status = QtWidgets.QGridLayout()
@@ -286,26 +266,23 @@ class Viewer(QtWidgets.QMainWindow):
         root.addLayout(status)
         self.setCentralWidget(central)
 
-        for key, fn in (("M", self._marker), ("1", lambda: self._rating(1)), ("2", lambda: self._rating(2))):
-            QtGui.QShortcut(QtGui.QKeySequence(key), self, activated=fn)
         self._set_connected(False)
         self._paint_lead_off(0, False)
 
     def _set_connected(self, on: bool) -> None:
         self.connect_btn.setText("断开" if on else "连接")
-        for w in (self.apply_btn, self.stream_btn, self.record_btn):
+        for w in (self.apply_btn, self.stream_btn, self.acq_btn, self.acq_kind):
             w.setEnabled(on)
         self.port_box.setEnabled(not on)
         self.baud_box.setEnabled(not on)
         self._update_record_controls()
 
     def _update_record_controls(self) -> None:
-        rec = self.recorder is not None
-        self.record_btn.setText("停止录制" if rec else "开始录制…")
-        for w in (self.marker_btn, self.rate1_btn, self.rate2_btn):
-            w.setEnabled(rec)
-        for w in (self.apply_btn, self.rate_box, self.range_box, self.input_box):
-            w.setEnabled(not rec and self.reader is not None)
+        # in acquisition mode the wizard sets the parameters; never change them while recording
+        free = self.recorder is None and not self.acq_mode and self.reader is not None
+        for w in (self.apply_btn, self.rate_box, self.range_box, self.input_box, self.stream_btn):
+            w.setEnabled(free)
+        self.connect_btn.setEnabled(self.recorder is None)
 
     # ------------------------------------------------------------------ connection
     def _refresh_ports(self) -> None:
@@ -336,7 +313,8 @@ class Viewer(QtWidgets.QMainWindow):
 
     def _disconnect(self) -> None:
         if self.recorder:
-            self._stop_record()
+            self.recorder.event("aborted")
+            self.stop_recording({"aborted": True, "abort_reason": "disconnected"})
         if self.reader:
             self.reader.write(P.cmd_stream(P.STREAM_OFF))
             time.sleep(0.05)
@@ -372,7 +350,7 @@ class Viewer(QtWidgets.QMainWindow):
             return
         if self.streaming:
             if self.recorder:
-                self._stop_record()
+                return  # stream is locked while recording
             self.reader.write(P.cmd_stream(P.STREAM_OFF))
             self.streaming = False
             self.stream_btn.setText("开始采集")
@@ -466,61 +444,81 @@ class Viewer(QtWidgets.QMainWindow):
         else:
             self.trend_mdf.append(np.array([np.nan, np.nan]))
         self.loff_shown = self.loff_second
+        self.loff_history.append(self.loff_second)
         self.loff_second = 0
 
-    # ------------------------------------------------------------------ recording
-    def _toggle_record(self) -> None:
-        if self.recorder:
-            self._stop_record()
+    # ------------------------------------------------------------------ acquisition mode API
+    def set_acq_mode(self, on: bool) -> None:
+        if on and not self.ready_to_record():
+            QtWidgets.QMessageBox.information(self, "采集模式", "请先连接设备，等波形出现后再进入采集模式。")
+            self.acq_btn.blockSignals(True)
+            self.acq_btn.setChecked(False)
+            self.acq_btn.blockSignals(False)
             return
-        if self.info is None or not self.streaming:
-            QtWidgets.QMessageBox.information(self, "录制", "请先连接设备并开始采集。")
+        if not on and self.panel_stack.isVisible() and self.recorder is not None:
+            self.acq_btn.blockSignals(True)
+            self.acq_btn.setChecked(True)
+            self.acq_btn.blockSignals(False)
+            self.panel._exit()  # asks for confirmation, then emits finished
             return
-        dlg = RecordDialog(self)
-        if dlg.exec() != QtWidgets.QDialog.Accepted:
-            return
-        subject = dlg.subject.text().strip() or "S00"
-        root = Path(dlg.root.text())
-        key = (str(root), subject)
-        if key not in self.sessions:
-            self.sessions[key] = next_session_dir(root, subject)
-        folder = self.sessions[key] / dlg.recording.currentText().strip()
-        if folder.exists():
-            QtWidgets.QMessageBox.warning(self, "录制", f"{folder} 已存在，请换一个录音名称。")
-            return
-        meta = {
-            "subject_id": subject,
-            "recording": dlg.recording.currentText().strip(),
-            "arm": dlg.arm.currentText(),
-            "load_kg": float(dlg.load_kg.text()) if dlg.load_kg.text().strip() else None,
-            "notes": dlg.notes.text(),
-            "hardware_version": self.versions["hw"],
-            "firmware_version": self.versions["sw"],
-            "port": self.reader.port if self.reader else "",
-            "host_tool": "hardware/tools/viewer",
-        }
+        self.acq_mode = on
+        if on:
+            self.panel = self.panels[self.acq_kind.currentData()]
+            self.panel_stack.setCurrentWidget(self.panel)
+        self.panel_stack.setVisible(on)
+        self.acq_kind.setEnabled(not on)
+        self.side_panel.setVisible(not on)   # waveform only, in a narrow column
+        if on:
+            self.main_split.setSizes([int(self.width() * 0.62), int(self.width() * 0.38)])
+            self.window_box.setCurrentIndex(1)
+            self.panel.start()
+        else:
+            self.panel.stop()
+            self.main_split.setSizes([0, self.width()])
+        self._update_record_controls()
+
+    def ready_to_record(self) -> bool:
+        return self.reader is not None and self.streaming and self.info is not None
+
+    def apply_standard_params(self, params: tuple[int, int, int]) -> None:
+        if self.reader and self.recorder is None:
+            self.reader.write(P.cmd_set_params(*params))
+
+    def lead_off_recent(self, seconds: int) -> tuple[bool, int]:
+        """(detection enabled, OR of lead-off flags over the last whole seconds)."""
+        enabled = bool(self.info and self.info.lead_off)
+        flags = 0
+        for f in list(self.loff_history)[-seconds:]:
+            flags |= f
+        if enabled and len(self.loff_history) < seconds:
+            flags |= 0x1F  # not enough history since the last settings change: not ready yet
+        return enabled, flags
+
+    def recent_rms(self, seconds: float):
+        last = self.filt[-int(seconds * self.fs):]
+        return dsp.rms(last) if np.isfinite(last).all() else None
+
+    def start_recording(self, folder: Path, meta: dict) -> Recorder:
+        meta = dict(meta)
+        meta.update(hardware_version=self.versions["hw"], firmware_version=self.versions["sw"],
+                    port=self.reader.port if self.reader else "")
         self.recorder = Recorder(folder, self.info, meta)
         self.recorder.event("record_start", self.next_seq or 0)
         self._update_record_controls()
+        return self.recorder
 
-    def _stop_record(self) -> None:
+    def stop_recording(self, extra: dict | None = None) -> Path:
         rec, self.recorder = self.recorder, None
         rec.event("record_stop")
-        extra = {"link_crc_errors": self.counters["crc"]}
+        info = {"link_crc_errors": self.counters["crc"]}
         if self.link_stats:
-            extra.update(device_dropped_samples=self.link_stats.dropped_samples,
-                         device_tx_overflows=self.link_stats.tx_overflows)
-        folder = rec.close(extra)
+            info.update(device_dropped_samples=self.link_stats.dropped_samples,
+                        device_tx_overflows=self.link_stats.tx_overflows)
+        info.update(extra or {})
+        folder = rec.close(info)
         self.record_label.setText(f"已保存：{folder}")
         self._update_record_controls()
-
-    def _marker(self) -> None:
-        if self.recorder:
-            self.recorder.event("marker")
-
-    def _rating(self, label: int) -> None:
-        if self.recorder and label > self.recorder.rating:
-            self.recorder.set_rating(label)
+        return folder
 
     # ------------------------------------------------------------------ drawing
     def _redraw(self) -> None:
@@ -533,7 +531,7 @@ class Viewer(QtWidgets.QMainWindow):
             if self.recorder:
                 r = self.recorder
                 self.record_label.setText(
-                    f"录制中 {r.samples / self.fs:6.1f} s  疲劳 {r.rating}  丢失 {r.lost}  → {r.folder}")
+                    f"● 录制中 {r.samples / self.fs:6.1f} s  疲劳 {r.rating}  丢失 {r.lost}  → {r.folder.name}")
         if not self.dirty:
             return
         self.dirty = False

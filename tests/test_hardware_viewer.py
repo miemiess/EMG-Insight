@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hardware" / "tools" / "viewer"))
 import dsp  # noqa: E402
 import protocol as P  # noqa: E402
+import quality as Q  # noqa: E402
 from recording import Recorder, load_recording  # noqa: E402
 
 INFO = P.DeviceInfo(chip_id=0x73, rate_sps=2000, pga_gain=6, range_idx=4, input_idx=2,
@@ -98,3 +99,111 @@ def test_recording_roundtrip(tmp_path):
     assert float(data["ratings"][0]["t_s"]) == pytest.approx(1 / 2000)  # relative to the first sample
     assert data["t_s"][-1] == pytest.approx(5 / 2000)
     assert data["events"][0]["event"] == "marker"
+
+
+def test_rating_undo_and_monotonic(tmp_path):
+    rec = Recorder(tmp_path / "r", INFO, {})
+    rec.add_block(0, np.zeros((10, 2), dtype=np.int32), 0)
+    rec.set_rating(2)
+    rec.set_rating(1)            # lower than current: ignored
+    assert rec.rating == 2
+    assert rec.undo_rating()     # operator pressed 2 by mistake
+    assert rec.rating == 0
+    rec.set_rating(1)
+    data = load_recording(rec.close())
+    assert [r["label"] for r in data["ratings"]] == ["1"]
+    assert "rating_undo" in [e["event"] for e in data["events"]]
+
+
+# ----------------------------------------------------------------------------- quality checks
+FS = 2000
+
+
+def _emg(n, rms_uv, rng, band=(50, 150)):
+    from scipy import signal
+    x = signal.sosfiltfilt(signal.butter(4, band, "bandpass", fs=FS, output="sos"), rng.normal(size=n))
+    return x / x.std() * rms_uv
+
+
+def _fake(uv, events, ratings=(), lost=0):
+    n = len(uv)
+    return {"fs": float(FS), "sample_index": np.arange(n), "uv": uv, "flags": np.zeros(n, dtype=np.uint8),
+            "events": [{"sample_index": str(i), "event": e} for i, e in events],
+            "ratings": [{"sample_index": str(i), "label": str(v)} for i, v in ratings],
+            "meta": {"lost_samples": lost}}
+
+
+def test_mvc_reference_from_three_contractions():
+    rng = np.random.default_rng(1)
+    n = 40 * FS
+    uv = np.column_stack([_emg(n, 5, rng), _emg(n, 5, rng)])
+    events = []
+    for k, g in enumerate((5, 19, 33), 1):
+        a, b = g * FS, (g + 4) * FS
+        uv[a:b] = np.column_stack([_emg(b - a, 500, rng), _emg(b - a, 300, rng)])
+        events += [(a, f"mvc_go_{k}"), (b, f"mvc_relax_{k}")]
+    checks, summary = Q.mvc_reference(_fake(uv, events))
+    assert summary["mvc_ref_uv"][0] == pytest.approx(500, rel=0.25)
+    assert Q.overall(checks) == Q.PASS
+
+
+def test_trial_checks_on_a_zenodo_like_recording():
+    rng = np.random.default_rng(2)
+    rest, ex = 10 * FS, 200 * FS
+    t = np.arange(ex) / FS
+    env = 1 + 0.8 * np.sin(2 * np.pi * t / 4.0)         # one repetition every 4 s
+    uv = np.concatenate([np.column_stack([_emg(rest, 5, rng)] * 2),
+                         np.column_stack([_emg(ex, 75, rng) * env] * 2),
+                         np.column_stack([_emg(5 * FS, 5, rng)] * 2)])
+    events = [(0, "rest_start"), (rest, "exercise_start"), (rest + ex, "exercise_end")]
+    ratings = [(rest + 64 * FS, 1), (rest + 116 * FS, 2)]   # 0.32 and 0.58 of the exercise
+    checks, summary = Q.trial_check(_fake(uv, events, ratings), mvc_ref_uv=[500.0, 500.0])
+    by = {c.name: c for c in checks}
+    assert summary["rep_period_s"] == pytest.approx(4.0, abs=0.2)
+    assert by["重复周期 CH1"].status == Q.PASS
+    assert summary["pct_mvc_first30s"][0] == pytest.approx(15, abs=3)
+    assert by["负荷：前 30 s RMS / MVC（CH1）"].status == Q.PASS
+    assert by["疲劳评分"].status == Q.PASS
+    assert by["首次评 1 / 总时长"].status == Q.PASS
+    assert by["首次评 2 / 总时长"].status == Q.PASS
+    assert 50 <= summary["mdf_start_hz"][0] <= 120
+
+
+def test_trial_check_fails_without_rating_2():
+    # guide section 5: levels 1 and 2 must both appear, otherwise the record is rejected
+    rng = np.random.default_rng(3)
+    uv = np.column_stack([_emg(60 * FS, 50, rng)] * 2)
+    checks, _ = Q.trial_check(_fake(uv, [(0, "exercise_start"), (59 * FS, "exercise_end")], [(20 * FS, 1)]),
+                              mvc_ref_uv=None)
+    assert {c.name: c.status for c in checks}["疲劳评分"] == Q.FAIL
+
+
+def test_trial_check_for_own_protocol_uses_its_bpm_and_no_zenodo_verdicts():
+    rng = np.random.default_rng(4)
+    ex = 90 * FS
+    t = np.arange(ex) / FS
+    env = 1 + 0.8 * np.sin(2 * np.pi * t / 2.0)          # 60 bpm: one repetition every 2 s
+    uv = np.column_stack([_emg(ex, 40, rng) * env] * 2)
+    checks, summary = Q.trial_check(_fake(uv, [(0, "exercise_start"), (ex - 1, "exercise_end")]),
+                                    mvc_ref_uv=[100.0, 100.0], expected_period_s=2.0,
+                                    zenodo=False, ratings_required=False)
+    by = {c.name: c for c in checks}
+    assert summary["rep_period_s"] == pytest.approx(2.0, abs=0.15)
+    assert by["重复周期 CH1"].status == Q.PASS
+    assert "疲劳评分" not in by                            # ratings switched off
+    assert by["动作时长"].status == Q.INFO                 # 90 s would be a Zenodo warning
+    assert by["负荷：前 30 s RMS / MVC（CH1）"].status == Q.INFO
+    assert Q.overall(checks) == Q.PASS
+
+
+def test_optional_measurements_are_none_unless_filled():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtWidgets
+    import wizard as W
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])  # noqa: F841
+    empty, age = W._optional(200, None), W._optional(90, None, decimals=0)
+    assert W._value(empty) is None and empty.text() == "未填"
+    age.setValue(23)
+    assert W._value(age) == 23 and isinstance(W._value(age), int)
+    assert W._value(W._optional(70, 31.5)) == 31.5          # value carried over from a previous subject
