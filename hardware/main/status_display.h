@@ -25,6 +25,9 @@ typedef struct {
     bool lead_off_checked;   /* lead-off detection enabled */
     uint8_t lead_off_bits;   /* OR of ADS1292_LOFF_* over the period */
     float min_uv[2], max_uv[2], mean_uv[2];
+    uint32_t lat_max_us;     /* DRDY edge to end of SPI read, worst case in the period */
+    uint32_t lat_mean_us;
+    uint8_t cpu_load[2];     /* % busy per core over the period (filled in by the report task) */
 } display_stats_t;
 
 /* Initialise the LCD and start the drawing task. Returns false if the screen is unavailable. */

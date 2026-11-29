@@ -6,6 +6,8 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "lcd.h"
+#include "sdkconfig.h"
+#include "wave_view.h"
 
 static const char *TAG = "display";
 
@@ -188,10 +190,16 @@ bool display_init(void)
     draw_header(0);
     draw_column_heads();
     draw_status("starting...", LCD_GRAY);
+#if CONFIG_SCREEN_LOWER_WAVEFORM
+    if (!wave_view_start(LOG_TOP, LCD_HEIGHT - LOG_TOP)) {
+        ESP_LOGW(TAG, "waveform view disabled");
+    }
+#else
     err = lcd_log_start(LOG_TOP);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "screen log disabled (%s)", esp_err_to_name(err));
     }
+#endif
     /* core 0, below the acquisition task (core 1) */
     if (xTaskCreatePinnedToCore(display_task, "display", 4096, NULL, 3, NULL, 0) != pdPASS) {
         ESP_LOGW(TAG, "no memory for display task");

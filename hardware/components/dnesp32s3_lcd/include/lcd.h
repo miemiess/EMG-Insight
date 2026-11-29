@@ -87,6 +87,11 @@ void lcd_fill_circle(uint16_t x0, uint16_t y0, uint16_t r, uint16_t color);
 void lcd_show_picture(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
                       const uint16_t *pixels);
 
+/* 直接把已是屏幕字节序（RGB565 大端）的像素用 DMA 发到屏幕，不做逐像素转换。
+ * pixels 必须在可 DMA 的片内内存中；函数等发送完成后返回。用于波形等需要频繁局部刷新的场合 */
+void lcd_draw_bitmap_raw(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
+                         const void *pixels);
+
 /* ---------------- 文字 ----------------
  * size 为字符高度，可选 12 / 16 / 24 / 32，字符宽度为 size / 2。
  * 只支持 ASCII 可见字符；文字带背景色（见 lcd_set_back_color），会覆盖原有内容。

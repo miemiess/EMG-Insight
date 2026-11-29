@@ -10,6 +10,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
 #include "ads1292.h"
 
 static const char *TAG = "ads1292";
@@ -37,6 +38,7 @@ struct ads1292_dev_t {
     ads1292_config_t cfg;
     SemaphoreHandle_t drdy_sem;
     volatile uint32_t drdy_count; /* incremented in ISR */
+    volatile int64_t drdy_time_us; /* esp_timer time of the last DRDY edge */
     uint32_t consumed;            /* drdy_count value of the last frame read */
     uint32_t dropped;
     bool running;
@@ -51,6 +53,7 @@ static void IRAM_ATTR drdy_isr(void *arg)
 {
     struct ads1292_dev_t *dev = arg;
     BaseType_t woken = pdFALSE;
+    dev->drdy_time_us = esp_timer_get_time(); /* IRAM-safe */
     dev->drdy_count++;
     xSemaphoreGiveFromISR(dev->drdy_sem, &woken);
     if (woken == pdTRUE) {
@@ -345,6 +348,7 @@ esp_err_t ads1292_wait_sample(ads1292_handle_t dev, ads1292_sample_t *sample, ui
         return ESP_ERR_TIMEOUT;
     }
     uint32_t count = dev->drdy_count;
+    const int64_t edge = dev->drdy_time_us;
     if (count - dev->consumed > 1) {
         dev->dropped += count - dev->consumed - 1;
     }
@@ -352,6 +356,7 @@ esp_err_t ads1292_wait_sample(ads1292_handle_t dev, ads1292_sample_t *sample, ui
 
     uint8_t frame[FRAME_BYTES];
     ESP_RETURN_ON_ERROR(read_frame(dev, frame), TAG, "read frame");
+    sample->latency_us = (uint32_t)(esp_timer_get_time() - edge);
     sample->status = ((uint32_t)frame[0] << 16) | ((uint32_t)frame[1] << 8) | frame[2];
     sample->ch[0] = sign_extend24(&frame[3]);
     sample->ch[1] = sign_extend24(&frame[6]);

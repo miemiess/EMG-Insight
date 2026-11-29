@@ -22,11 +22,13 @@
 #include "driver/spi_master.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 #include "ads1292.h"
 #include "emg_link.h"
 #include "status_display.h"
+#include "wave_view.h"
 
 static const char *TAG = "main";
 
@@ -190,11 +192,65 @@ static void put_u32(uint8_t *p, uint32_t v)
  * 128-byte UART FIFO and blocks printf for several ms, which loses samples at 2000 SPS.
  * It hands one snapshot per second to this task through s_report_q instead.
  */
+/* Per-core load from the idle tasks' run time (CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS). */
+static void cpu_load_update(uint8_t load[2])
+{
+    static uint32_t last_idle[2], last_time;
+    const uint32_t now = (uint32_t)esp_timer_get_time();
+    const uint32_t elapsed = now - last_time;
+    for (int c = 0; c < 2; c++) {
+        const uint32_t idle = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(c);
+        const uint32_t d = idle - last_idle[c];
+        last_idle[c] = idle;
+        load[c] = (last_time && elapsed) ? (uint8_t)(d >= elapsed ? 0 : 100 - (uint64_t)d * 100 / elapsed) : 0;
+    }
+    last_time = now;
+}
+
+/* Every 10 s: CPU share of each task since the previous call (busy tasks only). */
+static void task_top_print(void)
+{
+    enum { MAX_TASKS = 32 };
+    static TaskHandle_t handles[MAX_TASKS];
+    static uint32_t last_rt[MAX_TASKS];
+    static uint32_t last_total;
+    static TaskStatus_t st[MAX_TASKS];
+    uint32_t total = 0;
+    const UBaseType_t n = uxTaskGetSystemState(st, MAX_TASKS, &total);
+    const uint32_t span = total - last_total;
+    last_total = total;
+    if (!span) return;
+    char line[256];
+    int len = snprintf(line, sizeof(line), "I (%" PRIu32 ") %s: tasks", esp_log_timestamp(), TAG);
+    for (UBaseType_t i = 0; i < n; i++) {
+        uint32_t prev = 0;
+        int slot = -1;
+        for (int k = 0; k < MAX_TASKS; k++) {
+            if (handles[k] == st[i].xHandle) { slot = k; break; }
+            if (slot < 0 && handles[k] == NULL) slot = k;
+        }
+        if (slot < 0) continue;
+        if (handles[slot] == st[i].xHandle) prev = last_rt[slot];
+        handles[slot] = st[i].xHandle;
+        const uint32_t d = (uint32_t)st[i].ulRunTimeCounter - prev;
+        last_rt[slot] = (uint32_t)st[i].ulRunTimeCounter;
+        const uint32_t pct10 = (uint32_t)((uint64_t)d * 1000 / span); /* per mille of one core */
+        if (pct10 >= 5 && strncmp(st[i].pcTaskName, "IDLE", 4) && len < (int)sizeof(line) - 24) {
+            const BaseType_t core = xTaskGetCoreID(st[i].xHandle);
+            len += snprintf(line + len, sizeof(line) - len, " %s@%c %" PRIu32 ".%" PRIu32 "%%", st[i].pcTaskName,
+                            core == tskNO_AFFINITY ? '*' : (char)('0' + core), pct10 / 10, pct10 % 10);
+        }
+    }
+    puts(line);
+}
+
 static void report_task(void *arg)
 {
+    uint32_t reports = 0;
     display_stats_t r;
     while (true) {
         if (xQueueReceive(s_report_q, &r, portMAX_DELAY) != pdTRUE) continue;
+        if (r.sps) cpu_load_update(r.cpu_load);
         display_publish(&r);
         if (r.sps == 0) {
             ESP_LOGW(TAG, "no DRDY for 100 ms, check DRDY/START (timeouts %" PRIu32 ")", r.timeouts_total);
@@ -208,9 +264,12 @@ static void report_task(void *arg)
         /* printf, not ESP_LOGI: the per-second line stays on the serial port and does not
          * flood the on-screen log, which is kept for warnings and errors. */
         printf("I (%" PRIu32 ") %s: %" PRIu32 " sps, dropped %" PRIu32 ", bad %" PRIu32
-               " | CH1 min %.1f max %.1f mean %.1f uV | CH2 min %.1f max %.1f mean %.1f uV%s\n",
+               " | CH1 min %.1f max %.1f mean %.1f uV | CH2 min %.1f max %.1f mean %.1f uV%s"
+               " | lat %" PRIu32 "/%" PRIu32 " us | cpu %u/%u %%\n",
                esp_log_timestamp(), TAG, r.sps, r.dropped_total, r.bad_total,
-               r.min_uv[0], r.max_uv[0], r.mean_uv[0], r.min_uv[1], r.max_uv[1], r.mean_uv[1], loff_text);
+               r.min_uv[0], r.max_uv[0], r.mean_uv[0], r.min_uv[1], r.max_uv[1], r.mean_uv[1], loff_text,
+               r.lat_mean_us, r.lat_max_us, r.cpu_load[0], r.cpu_load[1]);
+        if (++reports % 10 == 0) task_top_print();
     }
 }
 
@@ -326,14 +385,23 @@ static bool handle_command(const emg_link_cmd_t *c, stream_t *st)
     }
 }
 
+static void ads_bringup(void);
+
 static void acquisition_task(void *arg)
 {
+    ads_bringup(); /* on this core: DRDY ISR lands on core 1 too */
     static stream_t st; /* large buffers: keep off the task stack */
     channel_stats_t cs[2];
     uint32_t n = 0, bad = 0, timeouts = 0;
+    uint32_t lat_max = 0;
+    uint64_t lat_sum = 0;
     uint32_t dropped_prev = 0, dropped_total = 0;
     uint32_t next_index = 0; /* sample index: counts every DRDY, read or missed */
     uint8_t loff = 0;        /* OR of lead-off flags over the current second */
+#if CONFIG_SCREEN_LOWER_WAVEFORM
+    static wave_decimator_t wave;
+    wave_decimator_reset(&wave, ads1292_rate_hz(s_settings.rate));
+#endif
     stats_reset(&cs[0]);
     stats_reset(&cs[1]);
     stream_set(&st, EMG_LINK_STREAM_OFF);
@@ -349,6 +417,9 @@ static void acquisition_task(void *arg)
                 dropped_prev = 0;
                 stats_reset(&cs[0]);
                 stats_reset(&cs[1]);
+#if CONFIG_SCREEN_LOWER_WAVEFORM
+                wave_decimator_reset(&wave, ads1292_rate_hz(s_settings.rate));
+#endif
             }
         }
 
@@ -377,10 +448,16 @@ static void acquisition_task(void *arg)
             loff |= flags;
         }
 
+        if (s.latency_us > lat_max) lat_max = s.latency_us;
+        lat_sum += s.latency_us;
+
         const float uv1 = ads1292_code_to_uv(s.ch[0], s_settings.pga);
         const float uv2 = ads1292_code_to_uv(s.ch[1], s_settings.pga);
         stats_add(&cs[0], uv1);
         stats_add(&cs[1], uv2);
+#if CONFIG_SCREEN_LOWER_WAVEFORM
+        wave_decimator_add(&wave, uv1, uv2); /* a few float ops; a queue post every 20 ms */
+#endif
         if (st.mode == EMG_LINK_STREAM_RAW) {
             raw_add(&st, index, &s, flags);
         } else if (st.mode == EMG_LINK_STREAM_FLOAT) {
@@ -398,8 +475,12 @@ static void acquisition_task(void *arg)
                 .min_uv = {cs[0].min, cs[1].min},
                 .max_uv = {cs[0].max, cs[1].max},
                 .mean_uv = {(float)(cs[0].sum / n), (float)(cs[1].sum / n)},
+                .lat_max_us = lat_max,
+                .lat_mean_us = (uint32_t)(lat_sum / n),
             };
             xQueueSend(s_report_q, &r, 0); /* never wait: if the reporter lags, skip a report */
+            lat_max = 0;
+            lat_sum = 0;
             if (st.mode == EMG_LINK_STREAM_RAW) {
                 uint8_t ls[20];
                 put_u32(ls, dropped_total);
@@ -431,19 +512,9 @@ static void dump_registers(void)
     }
 }
 
-void app_main(void)
+/* Bring up SPI3 and the ADS1292 from the calling task (core 1); retries until the chip answers. */
+static void ads_bringup(void)
 {
-    /* Link first: in UART0 mode it silences the console before the LCD log hook is installed. */
-    s_cmd_q = xQueueCreate(8, sizeof(emg_link_cmd_t));
-    s_report_q = xQueueCreate(4, sizeof(display_stats_t));
-    ESP_ERROR_CHECK(s_cmd_q && s_report_q ? ESP_OK : ESP_ERR_NO_MEM);
-    esp_err_t link_err = emg_link_init(s_cmd_q);
-    display_init();
-    if (link_err != ESP_OK) {
-        ESP_LOGE(TAG, "host link failed (%s), running without it", esp_err_to_name(link_err));
-    }
-    display_set_link("IDLE");
-
     spi_bus_config_t bus = {
         .sclk_io_num = CONFIG_ADS1292_PIN_SCLK,
         .mosi_io_num = CONFIG_ADS1292_PIN_MOSI,
@@ -500,7 +571,30 @@ void app_main(void)
     show_device();
     dump_registers();
     log_settings();
-    ESP_LOGI(TAG, "SPI %d/%d kHz", CONFIG_ADS1292_SPI_CLOCK_KHZ, CONFIG_ADS1292_SPI_DATA_CLOCK_KHZ);
+    ESP_LOGI(TAG, "SPI %d/%d kHz, DRDY ISR and acquisition on core %d",
+             CONFIG_ADS1292_SPI_CLOCK_KHZ, CONFIG_ADS1292_SPI_DATA_CLOCK_KHZ, xPortGetCoreID());
+}
+
+/*
+ * Core partitioning
+ *   core 1 (real-time): DRDY ISR + acquisition_task, nothing else. The SPI3 bus and the GPIO
+ *                       ISR service are initialised from this task, so their interrupts are
+ *                       allocated on core 1 and a DRDY never waits for core-0 work.
+ *   core 0 (services):  USB/UART link (6, 5), report (4), screen (3), screen log (2),
+ *                       esp_timer, main task, Wi-Fi/USB interrupts.
+ */
+void app_main(void)
+{
+    /* Link first: in UART0 mode it silences the console before the LCD log hook is installed. */
+    s_cmd_q = xQueueCreate(8, sizeof(emg_link_cmd_t));
+    s_report_q = xQueueCreate(4, sizeof(display_stats_t));
+    ESP_ERROR_CHECK(s_cmd_q && s_report_q ? ESP_OK : ESP_ERR_NO_MEM);
+    esp_err_t link_err = emg_link_init(s_cmd_q);
+    display_init();
+    if (link_err != ESP_OK) {
+        ESP_LOGE(TAG, "host link failed (%s), running without it", esp_err_to_name(link_err));
+    }
+    display_set_link("IDLE");
 
     xTaskCreatePinnedToCore(report_task, "report", 4096, NULL, 4, NULL, 0);
     xTaskCreatePinnedToCore(acquisition_task, "ads1292", 4096, NULL, configMAX_PRIORITIES - 2, NULL, 1);

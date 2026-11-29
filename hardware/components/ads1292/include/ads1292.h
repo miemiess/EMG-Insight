@@ -8,6 +8,10 @@
  * Threading: ads1292_start/stop/wait_sample are meant to be called from a
  * single acquisition task. Register access is only allowed while stopped
  * (the chip ignores RREG/WREG in RDATAC mode).
+ *
+ * The DRDY interrupt is allocated on the core that calls ads1292_init() (via
+ * gpio_install_isr_service). Call it from the acquisition task's core so the ISR and
+ * the task that it wakes share one core.
  */
 #pragma once
 
@@ -101,6 +105,7 @@ typedef struct {
 typedef struct {
     uint32_t status;        /* 24-bit status word: 1100 + LOFF_STAT[4:0] + GPIO[1:0] + 13 zeros */
     int32_t ch[2];          /* sign-extended 24-bit ADC codes */
+    uint32_t latency_us;    /* DRDY edge (ISR timestamp) to end of the SPI read */
 } ads1292_sample_t;
 
 /* Lead-off flags of one sample (ADS1292_LOFF_*), valid when lead-off detection is enabled. */

@@ -50,7 +50,14 @@ class SerialReader(QtCore.QThread):
 
     def run(self) -> None:
         try:
-            self._ser = serial.Serial(self.port, self.baud, timeout=0.02)
+            # Keep DTR/RTS deasserted: on the ESP32-S3 USB Serial/JTAG port these lines are the
+            # reset/boot controls, and pyserial's default open/close resets the board each time.
+            ser = serial.Serial()
+            ser.port, ser.baudrate, ser.timeout = self.port, self.baud, 0.02
+            ser.dtr = False
+            ser.rts = False
+            ser.open()
+            self._ser = ser
         except serial.SerialException as e:
             self.failed.emit(str(e))
             return
