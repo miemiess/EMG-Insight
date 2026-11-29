@@ -112,13 +112,13 @@ menu "ADS1292 Configuration"
         default y
 
     config ADS1292_LEAD_OFF
-        bool "Lead-off detection (electrode input only)"
-        depends on ADS1292_INPUT_NORMAL
+        bool "Lead-off detection whenever the input is electrodes"
         default y
         help
             6 nA DC current sources and comparators on every electrode, as in the
-            vendor code. A loose or dry electrode is reported per second on the
-            serial log and on the screen. The small DC offset it creates is removed
-            by the 20 Hz high-pass filter in the analysis.
+            vendor code. Applied automatically when the input is "Electrodes", also
+            when the host switches the input at run time. A loose or dry electrode is
+            reported per second on the serial log, the screen and in the raw stream.
+            The small DC offset it creates is removed by the 20 Hz high-pass filter.
 
 endmenu

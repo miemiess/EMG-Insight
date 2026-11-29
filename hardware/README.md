@@ -17,13 +17,14 @@
 | --- | --- |
 | 开发环境 | ✅ ESP-IDF **v6.1**，目标芯片 `esp32s3`，可以编译 |
 | ADS1292 驱动 | 🟡 已上板（[components/ads1292/](components/ads1292/)）：2026-11-29 读到 ADS1292R（ID 0x73），寄存器回读一致，测试信号 2000 SPS、20 s 无漏读和坏帧；10 分钟长测和电极测试未做 |
-| 上电自检固件 | 🟡 [main/main.c](main/main.c)：读 ID、打印寄存器、每秒输出采样率和两路统计；统计同时显示在板载屏幕上（见下文“屏幕调试界面”） |
-| 数据上传 | ⬜ 未开始，方案见实施计划阶段 2 |
+| 固件 | ✅ [main/main.c](main/main.c)：采集、每秒统计（串口 + 板载屏幕）、响应上位机命令（运行时可改采样率、量程、输入） |
+| 数据上传 | ✅ [components/emg_link/](components/emg_link/)：厂家帧格式 + 原始码扩展（序号、导联脱落、CRC16），默认走 USB 口，见 [通信协议](docs/通信协议.md)。2026-11-29 实测 2000 / 1000 SPS 无丢样、无 CRC 错 |
+| 上位机 | ✅ [tools/viewer/](tools/viewer/)（PySide6）：实时波形、频谱、RMS/MDF 趋势、导联脱落、链路质量，无损录制 |
 | 与 Zenodo 数据结合 | ⬜ 见 [实施计划](docs/实施计划-硬件与Zenodo数据结合.md) |
 
 工程最初来自 IDF v6.1 官方示例 `spi_master/hd_eeprom`，示例的 EEPROM 驱动和入口文件已删除，只保留了组件化的结构。
 
-**下一步：** 按 [实施计划](docs/实施计划-硬件与Zenodo数据结合.md) 阶段 1 上板验证（ID → 测试信号 → 输入短路 → 电极）。
+**下一步：** 完成阶段 1 剩余项（10 分钟长测、输入短路噪声基线、贴电极看真实肌电），用上位机观察和录制；然后按[采集指南](docs/采集指南-肱二头肌疲劳.md)做预采集。
 
 ## 硬件
 
@@ -68,7 +69,7 @@ VOUT1（2×3）: 3.3V → 模块 3V3     GND → 模块 GND
 **接线要点：**
 - 不要插 RGB 屏和摄像头（它们占用 IO4–7、15–17）；1.3 寸 SPI 屏、TF 卡、按键、LED 不冲突，可以照常用。
 - 杜邦线不超过 15 cm，9 根扎成一束，GND 线夹在中间；3.3V 和 GND 都从 VOUT1 取，两根线并在一起走。
-- 两个 Type-C 口分工：**UART 口**（CH340）用来烧录和看日志，P4 的两个跳线帽保持出厂接法（TXD↔U0RX、RXD↔U0TX）；**USB SLAVE 口**（IO19/20）留给阶段 2 传数据。
+- 两个 Type-C 口分工：**UART 口**（CH340）用来烧录和看日志，P4 的两个跳线帽保持出厂接法（TXD↔U0RX、RXD↔U0TX）；**USB 口**（USB SLAVE，IO19/20，Windows 上显示为“USB 串行设备”）给上位机传数据。采集时两根线都接；只有一根线时，可在 menuconfig → EMG link 把数据口改为 UART0（串口日志随之关闭，只在屏幕上显示）。
 - IO18（P1-8）留空，备用作事件标记按键或同步 LED。
 - 第一次上电前，用万用表确认模块 3V3 与 GND 之间没有短路；上电后按实施计划阶段 1.1 读 ID（0x53 或 0x73）确认接线。
 
@@ -138,14 +139,17 @@ hardware/
   CMakeLists.txt        ESP-IDF 工程入口，项目名 emginsight_hardware
   sdkconfig             工程配置（esp32s3、16 MB Flash、ADS1292 选项）
   main/
-    main.c              上电自检：初始化 SPI3 和 ADS1292，每秒输出采样统计（串口 + 屏幕）
+    main.c              采集任务、上位机命令处理、数据帧打包、每秒统计（串口 + 屏幕）
     status_display.c/h  板载屏幕调试界面：上半屏为状态仪表盘，下半屏滚动显示 ESP_LOG 日志
+    Kconfig.projbuild   menuconfig 中的 “ADS1292 Configuration”（引脚、采样率、增益、输入、导联检测）
+  components/ads1292/   ADS1292 驱动：寄存器读写与回读校验、启动/停止、DRDY 中断、导联脱落、原始码转 µV
+  components/emg_link/  上位机链路：帧收发、命令解析、CRC16；USB Serial/JTAG 或 UART0（menuconfig → EMG link）
   components/dnesp32s3_lcd/  板载 ST7789 屏（SPI2 + XL9555 背光/复位）驱动、文字绘制、屏幕日志
-    Kconfig.projbuild   menuconfig 中的 “ADS1292 Configuration”（引脚、采样率、增益、输入）
-  components/ads1292/   ADS1292 驱动：寄存器读写与回读校验、启动/停止、DRDY 中断、原始码转 µV
+  tools/viewer/         PySide6 上位机：波形、频谱、趋势、录制（见其 README）
   docs/
     实施计划-硬件与Zenodo数据结合.md
     采集指南-肱二头肌疲劳.md
+    通信协议.md
     zenodo_protocol/          Zenodo protocol.xlsx 中的动作示意图（CC BY 4.0）
     EMGInsight项目概览与硬件匹配.md
     肱二头肌双通道贴放示意图.svg
@@ -153,13 +157,6 @@ hardware/
     ADS1292模块资料包/    芯片手册、模块原理图、通信协议、STM32/Arduino 参考程序、上位机与 APP
     development board/   DNESP32S3 硬件手册、使用指南、厂家 IDF 例程
   .vscode/              （本地，不进 Git）ESP-IDF 插件与 IntelliSense 配置
-```
-
-计划中还要新增（见实施计划阶段 2、3）：
-
-```text
-  components/emg_link/  上传链路：自定义二进制帧（序号 + CRC），经 USB SLAVE 口发送
-  tools/recorder/       电脑端采集程序：收数据、记录按键评分、保存 CSV/JSON
 ```
 
 ## 固件开发指南
@@ -200,32 +197,10 @@ hardware/
 
 ### 2. 采集与上传
 
-- 在 `DRDY` 中断里只通知任务，由采集任务读 SPI，再写入环形缓冲；上传任务每次打包多个采样点发送。不要在中断里做 SPI 传输或打印日志。驱动已经按这个方式实现（中断只计数并释放信号量）。
-- 数据量：2 通道 × 2000 SPS × 3 字节 ≈ 12 KB/s，再加上帧头开销。用 USB SLAVE 口（ESP32-S3 自带的 USB Serial/JTAG）或 Wi-Fi 都足够。
-- **上传格式用自定义二进制帧**（带采样序号和 CRC，传原始 ADC 码），详见实施计划阶段 2。厂家协议传 float、没有序号，丢帧时无法发现，只在需要用厂家 RunE_Module 上位机看波形时再考虑兼容。
-
-### 3. 厂家通信协议摘要
-
-来源：[ADS1292模块-通信协议 20251029.docx](vendor/ADS1292模块资料包/4%20通信协议/)。
-
-| 方向 | 结构 |
-| --- | --- |
-| 电脑 → 设备 | `0xAA` · 长度 · 指令（写 0x80 / 读 0x81）· 地址 · [内容] · 校验 · `0xBB` |
-| 设备 → 电脑 | `0xA5` · 长度 · 地址 · 帧头校验 · [数据] · `0x5A` |
-
-校验是异或：指令帧对“长度、指令、地址、内容”异或；数据帧的帧头校验只对“长度、地址”异或。
-
-| 地址 | 含义 | 内容 |
-| --- | --- | --- |
-| 0x01 / 0x02 | 硬件 / 软件版本号 | 字符串 |
-| 0x11 | 开始(0x01) / 停止(0x00) 采集 | 采集数据也以 0x11 地址返回：`ch × n` 个 float（4 字节，单位 µV） |
-| 0x12（正文写作 0x10） | 采样参数 3 字节 | 采样率 0x00–0x05 = 125/250/500/1000/2000/4000 SPS；量程 0x00–0x06 = PGA 1/2/3/4/6/8/12；输入 0x00 电极 / 0x01 内部短路 / 0x02 测试信号 |
-
-**协议文档有几处前后矛盾，实现时需要用 RunE_Module 实际抓包确认：**
-- 采样参数的地址在总表里是 `0x12`，在正文示例里是 `0x10`。
-- 设置采样参数的指令帧长度写的是 `0x05`，按“3 + N”的规则，内容 3 字节时应为 `0x06`。
-- 采集数据中多个通道、多个采样点的排列顺序（逐点交错还是逐通道连续）没有写明。
-- float 字节序没有写明（小端是按 STM32 推测的）。
+- `DRDY` 中断只计数并释放信号量，由采集任务（核 1，高优先级）读 SPI。采集任务在样本之间处理上位机命令，并把样本打包成帧放进发送环形缓冲（不等待），由 `link_tx` 任务（核 0）发出。缓冲满时丢弃整帧并计数，采集本身不受影响。
+- 数据量：2000 SPS 原始码流约 14 KB/s，USB 口和 921600 波特率的 UART0 都足够。
+- **协议**沿用厂家的帧格式和地址（0x01、0x02、0x11、0x12），所以厂家的 float 数据流（`0x11=01`）仍然可用。另外扩展了原始码流（`0x11=02`，地址 0x13）：带样本序号、导联脱落标志和 CRC16，上位机能发现丢失样本，录下的数据是无损的。完整说明见 [docs/通信协议.md](docs/通信协议.md)。
+- 厂家协议文档与 STM32 实现不一致的地方，以实现为准：采样参数的地址是 0x12（文档正文写 0x10）；float 数据逐样本交错（CH1、CH2）、小端；STM32 不校验指令帧的异或值（我们的固件校验）。
 
 ## 与 EMGInsight 对接
 
@@ -241,14 +216,7 @@ EMGInsight 的流程是：读取 → 按用户划分 → 分窗 → 提取特征
 | 用户划分 | EMGInsight 要求先按用户划分再分窗，同一用户不能同时出现在训练集和测试集 | 每次采集都必须记录 `subject_id` |
 | 个人校准 | EMGInsight 发现用记录开头的静息段做个人校准是最有效的改进 | 每次采集开头先录 5–10 s 静息 |
 
-建议电脑端把每次采集保存为一个 CSV 加一个元数据 JSON，放到 EMGInsight 的 `data/raw/<自采数据集名>/` 下，再按 EMGInsight 的结构新增一个任务包（`reading.py` → `windowing.py` → `check.py` …）：
-
-```text
-<subject_id>_<session>_<task>.csv     列：t_s, ch1_uV, ch2_uV, label
-<subject_id>_<session>_<task>.json    采样率、PGA、输入模式、电极位置、固件版本、采集时间
-```
-
-字段名和标签含义需要和 EMGInsight 组员确认后再固定。
+上位机把每段录音保存到 `data/raw/AD1292/<被测者>/session_<日期>_<n>/<录音名称>/`（`emg.csv` 原始码、`events.csv`、`ratings.csv`、`meta.json`），分析代码用 `tools/viewer/recording.py` 的 `load_recording()` 读取，得到 µV、采样率、评分和事件，格式见 [上位机 README](tools/viewer/README.md)。新任务包（暂定 `emginsight.biceps_fatigue`）的读取层可以直接包装这个函数；目录名和标签含义请和 EMGInsight 组员确认。
 
 ## 待办
 
@@ -262,6 +230,7 @@ EMGInsight 的流程是：读取 → 按用户划分 → 分窗 → 提取特征
 - [x] Flash 大小改为 16 MB
 - [x] 并入 EMGInsight 仓库的 `hardware/`
 - [ ] 阶段 1 硬件验证：ID → 测试信号 → 输入短路 → 电极
-- [ ] 阶段 2 上传链路 `components/emg_link`
-- [ ] 阶段 3 电脑端采集程序 `tools/recorder/`
+- [x] 阶段 2 上传链路 `components/emg_link`（USB 口，厂家帧格式 + 原始码扩展）
+- [x] 阶段 3 上位机 `tools/viewer/`：波形、频谱、趋势、录制（评分按键 1/2、标记 M）
+- [ ] 上位机补充：节拍器、MVC 口令、采集后合格检查（采集指南第 4–5 节）
 - [ ] 和组员确认新任务包的名称和 Zenodo 读取代码是否移到 `common/`

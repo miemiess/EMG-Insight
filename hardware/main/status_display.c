@@ -36,6 +36,8 @@ static bool s_rld;
 static uint32_t s_dev_seq;
 static char s_fault[40];
 static uint32_t s_fault_seq;
+static char s_link[6];
+static uint32_t s_link_seq;
 
 static void draw_header(uint8_t chip_id)
 {
@@ -85,7 +87,7 @@ static void draw_status(const char *word, uint16_t color)
 
 static void display_task(void *arg)
 {
-    uint32_t shown_stats = 0, shown_dev = 0, shown_fault = 0;
+    uint32_t shown_stats = 0, shown_dev = 0, shown_fault = 0, shown_link = 0;
     display_stats_t prev = {0};
     bool have_prev = false;
     char loff_word[32];
@@ -96,7 +98,8 @@ static void display_task(void *arg)
         uint8_t chip_id;
         int gain;
         bool rld;
-        char input[sizeof(s_input)], fault[sizeof(s_fault)];
+        char input[sizeof(s_input)], fault[sizeof(s_fault)], link[sizeof(s_link)];
+        uint32_t link_seq;
 
         portENTER_CRITICAL(&s_mux);
         st = s_stats;
@@ -109,12 +112,20 @@ static void display_task(void *arg)
         rld = s_rld;
         memcpy(input, s_input, sizeof(input));
         memcpy(fault, s_fault, sizeof(fault));
+        memcpy(link, s_link, sizeof(link));
+        link_seq = s_link_seq;
         portEXIT_CRITICAL(&s_mux);
 
         if (dev_seq != shown_dev) {
             draw_header(chip_id);
             draw_config(rate, gain, input, rld);
             shown_dev = dev_seq;
+            shown_link = 0; /* redraw the link field after the settings line */
+        }
+        if (link_seq != shown_link) {
+            lcd_printf(LCD_WIDTH - 4 - 4 * CHAR_W, Y_CONFIG, FONT,
+                       strcmp(link, "IDLE") ? LCD_GREEN : LCD_GRAY, "%-4.4s", link);
+            shown_link = link_seq;
         }
 
         if (fault[0]) {
@@ -201,6 +212,15 @@ void display_set_device(uint8_t chip_id, uint32_t rate_sps, int pga_gain,
     strlcpy(s_input, input_name ? input_name : "", sizeof(s_input));
     s_rld = rld_on;
     s_dev_seq++;
+    portEXIT_CRITICAL(&s_mux);
+}
+
+void display_set_link(const char *state)
+{
+    if (!s_ready) return;
+    portENTER_CRITICAL(&s_mux);
+    strlcpy(s_link, state ? state : "", sizeof(s_link));
+    s_link_seq++;
     portEXIT_CRITICAL(&s_mux);
 }
 

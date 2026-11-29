@@ -1,0 +1,24 @@
+menu "EMG link"
+
+    choice EMG_LINK_PORT
+        prompt "Data port"
+        default EMG_LINK_USB_SERIAL_JTAG
+        help
+            USB Serial/JTAG uses the Type-C port labelled "USB" (GPIO19/20); logs stay on
+            the CH340 "UART" port. UART0 sends data over the CH340 port instead (one cable),
+            silences normal logs on it (they still appear on the LCD) and changes its baud rate.
+        config EMG_LINK_USB_SERIAL_JTAG
+            bool "USB Serial/JTAG (USB port)"
+        config EMG_LINK_UART0
+            bool "UART0 (CH340 UART port)"
+    endchoice
+
+    config EMG_LINK_UART_BAUD
+        int "UART0 baud rate"
+        depends on EMG_LINK_UART0
+        default 921600
+        help
+            2000 SPS raw stream needs about 14 KB/s (>= 230400 baud). The vendor PC tools
+            use 256000.
+
+endmenu

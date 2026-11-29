@@ -1,41 +1,64 @@
 /*
- * EMGInsight hardware bring-up firmware: initializes the ADS1292, prints its registers,
- * then reports one line of statistics per second (rate, drops, bad frames,
- * per-channel min/max/mean in microvolts) on the serial port and on the on-board LCD.
+ * EMGInsight hardware firmware: ADS1292 acquisition, on-board LCD status and the host link.
  *
- * Expected with "Internal test signal": min about -1000 uV, max about +1000 uV.
+ *   acquisition_task (core 1, high priority)  owns the ADS1292: reads every sample, executes
+ *                                             host commands between samples, packs stream frames
+ *   report_task (core 0)                      per-second statistics -> serial log and LCD
+ *   emg_link tasks (core 0)                   host protocol, see hardware/docs/通信协议.md
  *
- * The LCD (status_display.c) is optional: if it fails to start, everything still runs and
- * logs to the serial port. If the ADS1292 is not found, the error stays on screen and the
- * firmware retries every 2 s instead of rebooting.
+ * Start-up settings come from menuconfig (ADS1292 Configuration); the host can change rate,
+ * range and input at run time (address 0x12) and start a stream (address 0x11).
+ *
+ * The LCD is optional. If the ADS1292 is not found, the error stays on screen and the firmware
+ * retries every 2 s instead of rebooting.
  */
 #include <inttypes.h>
 #include <float.h>
 #include <stdio.h>
+#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "driver/spi_master.h"
+#include "esp_app_desc.h"
+#include "esp_check.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 #include "ads1292.h"
+#include "emg_link.h"
 #include "status_display.h"
 
 static const char *TAG = "main";
 
-#define ADS_HOST SPI3_HOST
-#define RETRY_MS 2000
+#define ADS_HOST        SPI3_HOST
+#define RETRY_MS        2000
+#define VREF_UV         2420000u
+#define FLOAT_PER_FRAME 30 /* vendor stream: 30 samples x 2 ch x float = 240 bytes */
+#define RAW_MAX_PER_FRAME 40
+#define RAW_HEADER      6  /* seq u32, n u8, flags u8 */
+#define RAW_FLAG_BAD    0x20
 
 #if CONFIG_ADS1292_INPUT_TEST
 #define ADS_INPUT ADS1292_INPUT_TEST
-#define ADS_INPUT_NAME "TEST"
 #elif CONFIG_ADS1292_INPUT_SHORTED
 #define ADS_INPUT ADS1292_INPUT_SHORTED
-#define ADS_INPUT_NAME "SHORT"
 #else
 #define ADS_INPUT ADS1292_INPUT_NORMAL
-#define ADS_INPUT_NAME "ELEC"
 #endif
+
+/* Vendor protocol index tables (address 0x12) */
+static const ads1292_pga_t RANGE_TO_PGA[] = {
+    ADS1292_PGA_1, ADS1292_PGA_2, ADS1292_PGA_3, ADS1292_PGA_4, ADS1292_PGA_6, ADS1292_PGA_8, ADS1292_PGA_12,
+};
+static const ads1292_input_t INPUT_FROM_INDEX[] = {
+    ADS1292_INPUT_NORMAL, ADS1292_INPUT_SHORTED, ADS1292_INPUT_TEST,
+};
+
+static ads1292_handle_t s_dev;
+static ads1292_settings_t s_settings;
+static uint8_t s_chip_id;
+static QueueHandle_t s_report_q;
+static QueueHandle_t s_cmd_q;
 
 typedef struct {
     float min, max;
@@ -56,25 +79,117 @@ static void stats_add(channel_stats_t *s, float v)
     s->sum += v;
 }
 
-static void dump_registers(ads1292_handle_t dev)
+/* ---------------- settings ---------------- */
+
+static const char *input_name(ads1292_input_t in)
 {
-    uint8_t regs[ADS1292_REG_COUNT];
-    if (ads1292_read_regs(dev, 0, regs, sizeof(regs)) != ESP_OK) {
-        ESP_LOGE(TAG, "register read failed");
-        return;
-    }
-    for (int i = 0; i < ADS1292_REG_COUNT; i++) {
-        ESP_LOGI(TAG, "reg 0x%02X = 0x%02X", i, regs[i]);
-    }
+    return in == ADS1292_INPUT_TEST ? "TEST" : in == ADS1292_INPUT_SHORTED ? "SHORT" : "ELEC";
 }
+
+static uint8_t range_index(ads1292_pga_t pga)
+{
+    for (uint8_t i = 0; i < sizeof(RANGE_TO_PGA) / sizeof(RANGE_TO_PGA[0]); i++) {
+        if (RANGE_TO_PGA[i] == pga) return i;
+    }
+    return 4; /* PGA 6 */
+}
+
+static uint8_t input_index(ads1292_input_t in)
+{
+    for (uint8_t i = 0; i < sizeof(INPUT_FROM_INDEX) / sizeof(INPUT_FROM_INDEX[0]); i++) {
+        if (INPUT_FROM_INDEX[i] == in) return i;
+    }
+    return 2;
+}
+
+/* Lead-off detection only makes sense with electrodes. */
+static void settings_fix_lead_off(ads1292_settings_t *s)
+{
+#if CONFIG_ADS1292_LEAD_OFF
+    s->lead_off = s->input == ADS1292_INPUT_NORMAL;
+#else
+    s->lead_off = false;
+#endif
+}
+
+static uint32_t samples_per_raw_frame(uint32_t rate)
+{
+    uint32_t n = rate / 100; /* about 10 ms per frame */
+    return n < 1 ? 1 : n > RAW_MAX_PER_FRAME ? RAW_MAX_PER_FRAME : n;
+}
+
+static void show_device(void)
+{
+    display_set_device(s_chip_id, ads1292_rate_hz(s_settings.rate), ads1292_pga_gain(s_settings.pga),
+                       input_name(s_settings.input), s_settings.rld_enable);
+}
+
+static void log_settings(void)
+{
+    ESP_LOGI(TAG, "rate %" PRIu32 " SPS, PGA %d, input %s, RLD %s, lead-off %s",
+             ads1292_rate_hz(s_settings.rate), ads1292_pga_gain(s_settings.pga), input_name(s_settings.input),
+             s_settings.rld_enable ? "on" : "off", s_settings.lead_off ? "on" : "off");
+}
+
+/* Stop, reconfigure and restart. On failure the previous settings are restored. */
+static esp_err_t apply_settings(const ads1292_settings_t *next)
+{
+    ads1292_settings_t old = s_settings;
+    ESP_RETURN_ON_ERROR(ads1292_stop(s_dev), TAG, "stop");
+    esp_err_t err = ads1292_configure(s_dev, next);
+    if (err == ESP_OK) {
+        s_settings = *next;
+    } else {
+        ESP_LOGE(TAG, "configure failed (%s), restoring previous settings", esp_err_to_name(err));
+        ads1292_configure(s_dev, &old);
+    }
+    ESP_ERROR_CHECK(ads1292_start(s_dev));
+    show_device();
+    log_settings();
+    return err;
+}
+
+/* ---------------- link replies ---------------- */
+
+static void send_params(void)
+{
+    const uint8_t p[3] = {(uint8_t)s_settings.rate, range_index(s_settings.pga), input_index(s_settings.input)};
+    emg_link_send(EMG_LINK_ADDR_SAMPLE_PAR, p, sizeof(p));
+}
+
+static void send_device_info(void)
+{
+    const uint32_t rate = ads1292_rate_hz(s_settings.rate);
+    const uint8_t info[14] = {
+        1,                                   /* info format version */
+        s_chip_id,
+        (uint8_t)(rate & 0xFF), (uint8_t)(rate >> 8),
+        (uint8_t)ads1292_pga_gain(s_settings.pga),
+        range_index(s_settings.pga),
+        input_index(s_settings.input),
+        s_settings.lead_off,
+        s_settings.rld_enable,
+        (uint8_t)(VREF_UV & 0xFF), (uint8_t)(VREF_UV >> 8), (uint8_t)(VREF_UV >> 16), (uint8_t)(VREF_UV >> 24),
+        (uint8_t)samples_per_raw_frame(rate),
+    };
+    emg_link_send(EMG_LINK_ADDR_DEVICE_INFO, info, sizeof(info));
+}
+
+static void put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+/* ---------------- report task ---------------- */
 
 /*
  * Acquisition never prints or draws: a ~150-character line at 115200 baud overflows the
  * 128-byte UART FIFO and blocks printf for several ms, which loses samples at 2000 SPS.
- * It hands one snapshot per second to report_task through this queue instead.
+ * It hands one snapshot per second to this task through s_report_q instead.
  */
-static QueueHandle_t s_report_q;
-
 static void report_task(void *arg)
 {
     display_stats_t r;
@@ -85,6 +200,7 @@ static void report_task(void *arg)
             ESP_LOGW(TAG, "no DRDY for 100 ms, check DRDY/START (timeouts %" PRIu32 ")", r.timeouts_total);
             continue;
         }
+        if (emg_link_uses_console()) continue; /* UART0 carries the binary stream */
         char loff_text[16] = "";
         if (r.lead_off_checked) {
             snprintf(loff_text, sizeof(loff_text), " | loff 0x%02X", r.lead_off_bits);
@@ -98,67 +214,235 @@ static void report_task(void *arg)
     }
 }
 
+/* ---------------- acquisition task ---------------- */
+
+typedef struct {
+    uint8_t mode;          /* EMG_LINK_STREAM_* */
+    /* raw stream */
+    uint8_t raw[RAW_HEADER + RAW_MAX_PER_FRAME * 6 + 2];
+    uint32_t raw_seq;
+    uint32_t raw_n;
+    uint32_t raw_max;
+    /* vendor float stream */
+    float flt[FLOAT_PER_FRAME * 2];
+    uint32_t flt_n;
+} stream_t;
+
+static void raw_flush(stream_t *st)
+{
+    if (st->raw_n == 0) return;
+    put_u32(st->raw, st->raw_seq);
+    st->raw[4] = (uint8_t)st->raw_n;
+    const size_t body = RAW_HEADER + st->raw_n * 6;
+    const uint16_t crc = emg_link_crc16(st->raw, body);
+    st->raw[body] = (uint8_t)crc;
+    st->raw[body + 1] = (uint8_t)(crc >> 8);
+    emg_link_send(EMG_LINK_ADDR_RAW_SAMPLES, st->raw, body + 2);
+    st->raw_n = 0;
+}
+
+static void raw_add(stream_t *st, uint32_t index, const ads1292_sample_t *s, uint8_t flags)
+{
+    /* A frame holds consecutive samples only: a gap (missed DRDY) starts a new frame. */
+    if (st->raw_n && index != st->raw_seq + st->raw_n) raw_flush(st);
+    if (st->raw_n == 0) {
+        st->raw_seq = index;
+        st->raw[5] = 0;
+    }
+    uint8_t *p = st->raw + RAW_HEADER + st->raw_n * 6;
+    for (int c = 0; c < 2; c++) { /* 24-bit two's complement, big-endian as read from the chip */
+        p[3 * c] = (uint8_t)(s->ch[c] >> 16);
+        p[3 * c + 1] = (uint8_t)(s->ch[c] >> 8);
+        p[3 * c + 2] = (uint8_t)s->ch[c];
+    }
+    st->raw[5] |= flags;
+    if (++st->raw_n >= st->raw_max) raw_flush(st);
+}
+
+static void float_add(stream_t *st, float ch1, float ch2)
+{
+    st->flt[2 * st->flt_n] = ch1;
+    st->flt[2 * st->flt_n + 1] = ch2;
+    if (++st->flt_n >= FLOAT_PER_FRAME) {
+        emg_link_send(EMG_LINK_ADDR_SAMPLE_CONTROL, st->flt, sizeof(st->flt)); /* little-endian floats */
+        st->flt_n = 0;
+    }
+}
+
+static void stream_set(stream_t *st, uint8_t mode)
+{
+    raw_flush(st);
+    st->flt_n = 0;
+    st->mode = mode;
+    st->raw_max = samples_per_raw_frame(ads1292_rate_hz(s_settings.rate));
+    if (mode != EMG_LINK_STREAM_OFF) send_device_info();
+    display_set_link(mode == EMG_LINK_STREAM_RAW ? "RAW" : mode == EMG_LINK_STREAM_FLOAT ? "FLT" : "IDLE");
+    ESP_LOGI(TAG, "stream %s", mode == EMG_LINK_STREAM_RAW ? "raw" : mode == EMG_LINK_STREAM_FLOAT ? "float" : "off");
+}
+
+/* Returns true when the ADC was restarted (statistics must be reset). */
+static bool handle_command(const emg_link_cmd_t *c, stream_t *st)
+{
+    const bool write = c->cmd == EMG_LINK_CMD_WRITE;
+    switch (c->addr) {
+    case EMG_LINK_ADDR_HW_VERSION: {
+        const char *hw = s_chip_id == ADS1292_ID_ADS1292R ? "DNESP32S3+ADS1292R" : "DNESP32S3+ADS1292";
+        emg_link_send(c->addr, hw, strlen(hw));
+        return false;
+    }
+    case EMG_LINK_ADDR_SW_VERSION: {
+        const char *sw = esp_app_get_description()->version;
+        emg_link_send(c->addr, sw, strnlen(sw, 32));
+        return false;
+    }
+    case EMG_LINK_ADDR_SAMPLE_CONTROL:
+        if (write && c->len >= 1) {
+            stream_set(st, c->data[0] > EMG_LINK_STREAM_RAW ? EMG_LINK_STREAM_RAW : c->data[0]);
+        }
+        return false;
+    case EMG_LINK_ADDR_SAMPLE_PAR:
+        if (write && c->len >= 3 && c->data[0] <= 5 && c->data[1] <= 6 && c->data[2] <= 2) {
+            ads1292_settings_t next = s_settings;
+            next.rate = (ads1292_rate_t)c->data[0];
+            next.pga = RANGE_TO_PGA[c->data[1]];
+            next.input = INPUT_FROM_INDEX[c->data[2]];
+            settings_fix_lead_off(&next);
+            raw_flush(st);
+            st->flt_n = 0;
+            apply_settings(&next);
+            st->raw_max = samples_per_raw_frame(ads1292_rate_hz(s_settings.rate));
+            send_params();
+            if (st->mode != EMG_LINK_STREAM_OFF) send_device_info();
+            return true;
+        }
+        send_params(); /* read, or invalid write: report the current values */
+        return false;
+    case EMG_LINK_ADDR_DEVICE_INFO:
+        send_device_info();
+        return false;
+    default:
+        ESP_LOGW(TAG, "unknown address 0x%02X", c->addr);
+        return false;
+    }
+}
+
 static void acquisition_task(void *arg)
 {
-    ads1292_handle_t dev = arg;
-    const ads1292_pga_t pga = (ads1292_pga_t)CONFIG_ADS1292_GAIN_CODE;
-    const uint32_t rate = ads1292_rate_hz((ads1292_rate_t)CONFIG_ADS1292_RATE_CODE);
-#if CONFIG_ADS1292_LEAD_OFF
-    const bool lead_off_on = true;
-#else
-    const bool lead_off_on = false;
-#endif
-    channel_stats_t st[2];
+    static stream_t st; /* large buffers: keep off the task stack */
+    channel_stats_t cs[2];
     uint32_t n = 0, bad = 0, timeouts = 0;
-    uint8_t loff = 0; /* OR of lead-off flags over the current second */
-    stats_reset(&st[0]);
-    stats_reset(&st[1]);
+    uint32_t dropped_prev = 0, dropped_total = 0;
+    uint32_t next_index = 0; /* sample index: counts every DRDY, read or missed */
+    uint8_t loff = 0;        /* OR of lead-off flags over the current second */
+    stats_reset(&cs[0]);
+    stats_reset(&cs[1]);
+    stream_set(&st, EMG_LINK_STREAM_OFF);
 
-    ESP_ERROR_CHECK(ads1292_start(dev));
+    ESP_ERROR_CHECK(ads1292_start(s_dev));
     while (true) {
+        emg_link_cmd_t cmd;
+        while (xQueueReceive(s_cmd_q, &cmd, 0) == pdTRUE) {
+            if (handle_command(&cmd, &st)) {
+                /* ADC restarted: its drop counter starts again from zero */
+                n = 0;
+                loff = 0;
+                dropped_prev = 0;
+                stats_reset(&cs[0]);
+                stats_reset(&cs[1]);
+            }
+        }
+
         ads1292_sample_t s;
-        esp_err_t err = ads1292_wait_sample(dev, &s, 100);
+        esp_err_t err = ads1292_wait_sample(s_dev, &s, 100);
         if (err == ESP_ERR_TIMEOUT) {
             timeouts++;
-            display_stats_t r = {
-                .dropped_total = ads1292_dropped_samples(dev),
-                .bad_total = bad,
-                .timeouts_total = timeouts,
-            };
+            display_stats_t r = {.dropped_total = dropped_total, .bad_total = bad, .timeouts_total = timeouts};
             xQueueSend(s_report_q, &r, 0); /* sps = 0 means "NO DRDY" */
             continue;
         }
+
+        const uint32_t dropped_now = ads1292_dropped_samples(s_dev);
+        const uint32_t gap = dropped_now - dropped_prev;
+        dropped_prev = dropped_now;
+        dropped_total += gap;
+        const uint32_t index = next_index + gap;
+        next_index = index + 1;
+
+        uint8_t flags = 0;
         if (err != ESP_OK) {
             bad++;
-        } else if (lead_off_on) {
-            loff |= ads1292_lead_off_bits(&s);
+            flags |= RAW_FLAG_BAD;
+        } else if (s_settings.lead_off) {
+            flags |= ads1292_lead_off_bits(&s);
+            loff |= flags;
         }
-        stats_add(&st[0], ads1292_code_to_uv(s.ch[0], pga));
-        stats_add(&st[1], ads1292_code_to_uv(s.ch[1], pga));
-        if (++n >= rate) {
+
+        const float uv1 = ads1292_code_to_uv(s.ch[0], s_settings.pga);
+        const float uv2 = ads1292_code_to_uv(s.ch[1], s_settings.pga);
+        stats_add(&cs[0], uv1);
+        stats_add(&cs[1], uv2);
+        if (st.mode == EMG_LINK_STREAM_RAW) {
+            raw_add(&st, index, &s, flags);
+        } else if (st.mode == EMG_LINK_STREAM_FLOAT) {
+            float_add(&st, uv1, uv2);
+        }
+
+        if (++n >= ads1292_rate_hz(s_settings.rate)) {
             display_stats_t r = {
                 .sps = n,
-                .dropped_total = ads1292_dropped_samples(dev),
+                .dropped_total = dropped_total,
                 .bad_total = bad,
                 .timeouts_total = timeouts,
-                .lead_off_checked = lead_off_on,
+                .lead_off_checked = s_settings.lead_off,
                 .lead_off_bits = loff,
-                .min_uv = {st[0].min, st[1].min},
-                .max_uv = {st[0].max, st[1].max},
-                .mean_uv = {(float)(st[0].sum / n), (float)(st[1].sum / n)},
+                .min_uv = {cs[0].min, cs[1].min},
+                .max_uv = {cs[0].max, cs[1].max},
+                .mean_uv = {(float)(cs[0].sum / n), (float)(cs[1].sum / n)},
             };
             xQueueSend(s_report_q, &r, 0); /* never wait: if the reporter lags, skip a report */
+            if (st.mode == EMG_LINK_STREAM_RAW) {
+                uint8_t ls[20];
+                put_u32(ls, dropped_total);
+                put_u32(ls + 4, bad);
+                put_u32(ls + 8, emg_link_tx_overflows());
+                put_u32(ls + 12, emg_link_rx_errors());
+                put_u32(ls + 16, esp_log_timestamp());
+                emg_link_send(EMG_LINK_ADDR_LINK_STATS, ls, sizeof(ls));
+            }
             n = 0;
             loff = 0;
-            stats_reset(&st[0]);
-            stats_reset(&st[1]);
+            stats_reset(&cs[0]);
+            stats_reset(&cs[1]);
         }
+    }
+}
+
+/* ---------------- start-up ---------------- */
+
+static void dump_registers(void)
+{
+    uint8_t regs[ADS1292_REG_COUNT];
+    if (ads1292_read_regs(s_dev, 0, regs, sizeof(regs)) != ESP_OK) {
+        ESP_LOGE(TAG, "register read failed");
+        return;
+    }
+    for (int i = 0; i < ADS1292_REG_COUNT; i++) {
+        ESP_LOGI(TAG, "reg 0x%02X = 0x%02X", i, regs[i]);
     }
 }
 
 void app_main(void)
 {
+    /* Link first: in UART0 mode it silences the console before the LCD log hook is installed. */
+    s_cmd_q = xQueueCreate(8, sizeof(emg_link_cmd_t));
+    s_report_q = xQueueCreate(4, sizeof(display_stats_t));
+    ESP_ERROR_CHECK(s_cmd_q && s_report_q ? ESP_OK : ESP_ERR_NO_MEM);
+    esp_err_t link_err = emg_link_init(s_cmd_q);
     display_init();
+    if (link_err != ESP_OK) {
+        ESP_LOGE(TAG, "host link failed (%s), running without it", esp_err_to_name(link_err));
+    }
+    display_set_link("IDLE");
 
     spi_bus_config_t bus = {
         .sclk_io_num = CONFIG_ADS1292_PIN_SCLK,
@@ -180,59 +464,44 @@ void app_main(void)
         .pwdn = (gpio_num_t)CONFIG_ADS1292_PIN_PWDN,
         .clksel = (gpio_num_t)CONFIG_ADS1292_PIN_CLKSEL,
     };
-    ads1292_settings_t settings = {
+    s_settings = (ads1292_settings_t){
         .rate = (ads1292_rate_t)CONFIG_ADS1292_RATE_CODE,
         .pga = (ads1292_pga_t)CONFIG_ADS1292_GAIN_CODE,
         .input = ADS_INPUT,
 #if CONFIG_ADS1292_RLD_ENABLE
         .rld_enable = true,
-#else
-        .rld_enable = false,
-#endif
-#if CONFIG_ADS1292_LEAD_OFF
-        .lead_off = true,
-#else
-        .lead_off = false,
 #endif
     };
-    display_set_device(0, ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga),
-                       ADS_INPUT_NAME, settings.rld_enable);
+    settings_fix_lead_off(&s_settings);
+    show_device();
 
     /* Keep retrying instead of rebooting, so a wiring problem stays visible on the screen. */
-    ads1292_handle_t dev = NULL;
-    uint8_t id = 0;
     while (true) {
-        esp_err_t err = ads1292_init(&cfg, &dev);
+        esp_err_t err = ads1292_init(&cfg, &s_dev);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "ADS1292 init failed (%s), retry in 2 s", esp_err_to_name(err));
             display_fault("ADS1292 not found: wiring?");
             vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
             continue;
         }
-        ads1292_read_id(dev, &id);
-        err = ads1292_configure(dev, &settings);
+        ads1292_read_id(s_dev, &s_chip_id);
+        err = ads1292_configure(s_dev, &s_settings);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "ADS1292 configure failed (%s), retry in 2 s", esp_err_to_name(err));
             display_fault("ADS1292 config readback bad");
-            ads1292_deinit(dev);
-            dev = NULL;
+            ads1292_deinit(s_dev);
+            s_dev = NULL;
             vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
             continue;
         }
         break;
     }
     display_fault(NULL);
-    display_set_device(id, ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga),
-                       ADS_INPUT_NAME, settings.rld_enable);
+    show_device();
+    dump_registers();
+    log_settings();
+    ESP_LOGI(TAG, "SPI %d/%d kHz", CONFIG_ADS1292_SPI_CLOCK_KHZ, CONFIG_ADS1292_SPI_DATA_CLOCK_KHZ);
 
-    dump_registers(dev);
-    ESP_LOGI(TAG, "rate %" PRIu32 " SPS, PGA %d, input %s, RLD %s, lead-off %s, SPI %d/%d kHz",
-             ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga), ADS_INPUT_NAME,
-             settings.rld_enable ? "on" : "off", settings.lead_off ? "on" : "off",
-             CONFIG_ADS1292_SPI_CLOCK_KHZ, CONFIG_ADS1292_SPI_DATA_CLOCK_KHZ);
-
-    s_report_q = xQueueCreate(4, sizeof(display_stats_t));
-    ESP_ERROR_CHECK(s_report_q ? ESP_OK : ESP_ERR_NO_MEM);
     xTaskCreatePinnedToCore(report_task, "report", 4096, NULL, 4, NULL, 0);
-    xTaskCreatePinnedToCore(acquisition_task, "ads1292", 4096, dev, configMAX_PRIORITIES - 2, NULL, 1);
+    xTaskCreatePinnedToCore(acquisition_task, "ads1292", 4096, NULL, configMAX_PRIORITIES - 2, NULL, 1);
 }

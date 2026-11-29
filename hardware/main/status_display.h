@@ -34,6 +34,9 @@ bool display_init(void);
 void display_set_device(uint8_t chip_id, uint32_t rate_sps, int pga_gain,
                         const char *input_name, bool rld_on);
 
+/* Host-link stream state shown at the right of the settings line, e.g. "IDLE", "RAW", "FLT". */
+void display_set_link(const char *state);
+
 /* Publish one statistics period (called from the acquisition task, non-blocking). */
 void display_publish(const display_stats_t *stats);
 

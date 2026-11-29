@@ -24,6 +24,12 @@ dev = [
     "jupyterlab>=4,<5",
     "ipykernel>=6,<8",
 ]
+# 设备端上位机 hardware/tools/viewer/
+hardware = [
+    "pyside6>=6.6,<7",
+    "pyqtgraph>=0.13.7,<1",
+    "pyserial>=3.5,<4",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
