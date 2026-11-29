@@ -1,29 +1,39 @@
 /*
  * EMGInsight hardware bring-up firmware: initializes the ADS1292, prints its registers,
  * then reports one line of statistics per second (rate, drops, bad frames,
- * per-channel min/max/mean in microvolts).
+ * per-channel min/max/mean in microvolts) on the serial port and on the on-board LCD.
  *
  * Expected with "Internal test signal": min about -1000 uV, max about +1000 uV.
+ *
+ * The LCD (status_display.c) is optional: if it fails to start, everything still runs and
+ * logs to the serial port. If the ADS1292 is not found, the error stays on screen and the
+ * firmware retries every 2 s instead of rebooting.
  */
 #include <inttypes.h>
 #include <float.h>
+#include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 #include "ads1292.h"
+#include "status_display.h"
 
 static const char *TAG = "main";
 
 #define ADS_HOST SPI3_HOST
+#define RETRY_MS 2000
 
 #if CONFIG_ADS1292_INPUT_TEST
 #define ADS_INPUT ADS1292_INPUT_TEST
+#define ADS_INPUT_NAME "TEST"
 #elif CONFIG_ADS1292_INPUT_SHORTED
 #define ADS_INPUT ADS1292_INPUT_SHORTED
+#define ADS_INPUT_NAME "SHORT"
 #else
 #define ADS_INPUT ADS1292_INPUT_NORMAL
+#define ADS_INPUT_NAME "ELEC"
 #endif
 
 typedef struct {
@@ -73,7 +83,13 @@ static void acquisition_task(void *arg)
         esp_err_t err = ads1292_wait_sample(dev, &s, 100);
         if (err == ESP_ERR_TIMEOUT) {
             timeouts++;
-            ESP_LOGW(TAG, "no DRDY for 100 ms (check DRDY/START wiring), timeouts=%" PRIu32, timeouts);
+            ESP_LOGW(TAG, "no DRDY for 100 ms, check DRDY/START (timeouts %" PRIu32 ")", timeouts);
+            display_stats_t ds = {
+                .dropped_total = ads1292_dropped_samples(dev),
+                .bad_total = bad,
+                .timeouts_total = timeouts,
+            };
+            display_publish(&ds); /* sps = 0 shows "NO DRDY" */
             continue;
         }
         if (err != ESP_OK) {
@@ -82,10 +98,23 @@ static void acquisition_task(void *arg)
         stats_add(&st[0], ads1292_code_to_uv(s.ch[0], pga));
         stats_add(&st[1], ads1292_code_to_uv(s.ch[1], pga));
         if (++n >= rate) {
-            ESP_LOGI(TAG, "%" PRIu32 " sps, dropped %" PRIu32 ", bad %" PRIu32
-                     " | CH1 min %.1f max %.1f mean %.1f uV | CH2 min %.1f max %.1f mean %.1f uV",
-                     n, ads1292_dropped_samples(dev), bad,
-                     st[0].min, st[0].max, st[0].sum / n, st[1].min, st[1].max, st[1].sum / n);
+            const uint32_t dropped = ads1292_dropped_samples(dev);
+            /* printf, not ESP_LOGI: the per-second line stays on the serial port and does not
+             * flood the on-screen log, which is kept for warnings and errors. */
+            printf("I (%" PRIu32 ") %s: %" PRIu32 " sps, dropped %" PRIu32 ", bad %" PRIu32
+                   " | CH1 min %.1f max %.1f mean %.1f uV | CH2 min %.1f max %.1f mean %.1f uV\n",
+                   esp_log_timestamp(), TAG, n, dropped, bad,
+                   st[0].min, st[0].max, st[0].sum / n, st[1].min, st[1].max, st[1].sum / n);
+            display_stats_t ds = {
+                .sps = n,
+                .dropped_total = dropped,
+                .bad_total = bad,
+                .timeouts_total = timeouts,
+                .min_uv = {st[0].min, st[1].min},
+                .max_uv = {st[0].max, st[1].max},
+                .mean_uv = {(float)(st[0].sum / n), (float)(st[1].sum / n)},
+            };
+            display_publish(&ds);
             n = 0;
             stats_reset(&st[0]);
             stats_reset(&st[1]);
@@ -95,6 +124,8 @@ static void acquisition_task(void *arg)
 
 void app_main(void)
 {
+    display_init();
+
     spi_bus_config_t bus = {
         .sclk_io_num = CONFIG_ADS1292_PIN_SCLK,
         .mosi_io_num = CONFIG_ADS1292_PIN_MOSI,
@@ -114,9 +145,6 @@ void app_main(void)
         .pwdn = (gpio_num_t)CONFIG_ADS1292_PIN_PWDN,
         .clksel = (gpio_num_t)CONFIG_ADS1292_PIN_CLKSEL,
     };
-    ads1292_handle_t dev;
-    ESP_ERROR_CHECK(ads1292_init(&cfg, &dev));
-
     ads1292_settings_t settings = {
         .rate = (ads1292_rate_t)CONFIG_ADS1292_RATE_CODE,
         .pga = (ads1292_pga_t)CONFIG_ADS1292_GAIN_CODE,
@@ -127,10 +155,40 @@ void app_main(void)
         .rld_enable = false,
 #endif
     };
-    ESP_ERROR_CHECK(ads1292_configure(dev, &settings));
+    display_set_device(0, ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga),
+                       ADS_INPUT_NAME, settings.rld_enable);
+
+    /* Keep retrying instead of rebooting, so a wiring problem stays visible on the screen. */
+    ads1292_handle_t dev = NULL;
+    uint8_t id = 0;
+    while (true) {
+        esp_err_t err = ads1292_init(&cfg, &dev);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "ADS1292 init failed (%s), retry in 2 s", esp_err_to_name(err));
+            display_fault("ADS1292 not found: wiring?");
+            vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+            continue;
+        }
+        ads1292_read_id(dev, &id);
+        err = ads1292_configure(dev, &settings);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "ADS1292 configure failed (%s), retry in 2 s", esp_err_to_name(err));
+            display_fault("ADS1292 config readback bad");
+            ads1292_deinit(dev);
+            dev = NULL;
+            vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+            continue;
+        }
+        break;
+    }
+    display_fault(NULL);
+    display_set_device(id, ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga),
+                       ADS_INPUT_NAME, settings.rld_enable);
+
     dump_registers(dev);
-    ESP_LOGI(TAG, "rate %" PRIu32 " SPS, PGA %d, input mux 0x%X",
-             ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga), (unsigned)settings.input);
+    ESP_LOGI(TAG, "rate %" PRIu32 " SPS, PGA %d, input %s, RLD %s",
+             ads1292_rate_hz(settings.rate), ads1292_pga_gain(settings.pga), ADS_INPUT_NAME,
+             settings.rld_enable ? "on" : "off");
 
     xTaskCreatePinnedToCore(acquisition_task, "ads1292", 4096, dev, configMAX_PRIORITIES - 2, NULL, 1);
 }

@@ -26,7 +26,7 @@ static const char *TAG = "ads1292";
 #define CMD_RREG    0x20
 #define CMD_WREG    0x40
 
-/* 4 tCLK at the internal 512 kHz clock = 7.8 us: gap between command bytes and before CS high. */
+/* 4 tCLK = 7.8 us at 512 kHz (2 us at 2.048 MHz): gap between command bytes and before CS high. */
 #define T_DECODE_US 8
 #define FRAME_BYTES 9
 #define VREF_UV     2420000.0f
@@ -242,13 +242,21 @@ esp_err_t ads1292_configure(ads1292_handle_t dev, const ads1292_settings_t *s)
         (uint8_t)(s->rld_enable ? 0x2F : 0x00),             /* RLD_SENS: buffer on, sense IN1P/N, IN2P/N */
         0x00,                                               /* LOFF_SENS */
     };
-    /* Registers 0x09..0x0A (skip LOFF_STAT) */
-    const uint8_t resp[] = {
+    /*
+     * LOFF_STAT bit 6 CLK_DIV must match the clock source, otherwise every data rate is off by 4x:
+     *   CLKSEL low  -> external clock on CLK. The vendor module V1.1 pulls CLKSEL low (10k) and has a
+     *                  2.048 MHz oscillator (SiT8008) on CLK, so CLK_DIV = 1 (same as vendor code 0x40).
+     *   CLKSEL high -> internal 512 kHz oscillator, CLK_DIV = 0.
+     */
+    const uint8_t loff_stat = pin_used(dev->cfg.clksel) ? 0x00 : 0x40;
+    /* Registers 0x08..0x0A (LOFF_STAT bits 4:0 are read-only) */
+    const uint8_t tail[] = {
+        loff_stat,                                          /* LOFF_STAT: CLK_DIV */
         0x02,                                               /* RESP1: bit1 must be 1 */
         0x03,                                               /* RESP2: bit0 must be 1, RLDREF internal (AVDD+AVSS)/2 */
     };
     ESP_RETURN_ON_ERROR(ads1292_write_regs(dev, ADS1292_REG_CONFIG1, block, sizeof(block)), TAG, "write config");
-    ESP_RETURN_ON_ERROR(ads1292_write_regs(dev, ADS1292_REG_RESP1, resp, sizeof(resp)), TAG, "write RESP");
+    ESP_RETURN_ON_ERROR(ads1292_write_regs(dev, ADS1292_REG_LOFF_STAT, tail, sizeof(tail)), TAG, "write LOFF_STAT/RESP");
     vTaskDelay(pdMS_TO_TICKS(50)); /* reference buffer settling */
 
     uint8_t check[sizeof(block)];
@@ -258,6 +266,12 @@ esp_err_t ads1292_configure(ads1292_handle_t dev, const ads1292_settings_t *s)
             ESP_LOGE(TAG, "reg 0x%02X wrote 0x%02X read 0x%02X", (unsigned)(ADS1292_REG_CONFIG1 + i), block[i], check[i]);
             return ESP_ERR_INVALID_RESPONSE;
         }
+    }
+    uint8_t stat = 0;
+    ESP_RETURN_ON_ERROR(ads1292_read_regs(dev, ADS1292_REG_LOFF_STAT, &stat, 1), TAG, "read LOFF_STAT");
+    if ((stat & 0x40) != (loff_stat & 0x40)) {
+        ESP_LOGE(TAG, "LOFF_STAT CLK_DIV wrote %d read %d", loff_stat >> 6, (stat >> 6) & 1);
+        return ESP_ERR_INVALID_RESPONSE;
     }
     return ESP_OK;
 }
