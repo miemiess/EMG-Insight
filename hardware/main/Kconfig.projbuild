@@ -121,22 +121,13 @@ menu "ADS1292 Configuration"
             reported per second on the serial log, the screen and in the raw stream.
             The small DC offset it creates is removed by the 20 Hz high-pass filter.
 
-endmenu
-
-menu "Screen"
-
-    choice SCREEN_LOWER
-        prompt "Lower part of the LCD (y 130-239)"
-        default SCREEN_LOWER_WAVEFORM
+    config EMG_DEBUG_TASK_STATS
+        bool "Debug: print per-task CPU share every 10 s"
+        default n
         help
-            Waveform: live CH1/CH2 sweep drawn on core 0 (DC removed, one min/max column
-            per 20 ms, 6.4 s across the screen, auto scale). LVGL was evaluated and rejected
-            because it disturbed acquisition; see hardware/README.md (双核分区与性能实测).
-            Log: the last 8 ESP_LOG lines.
-        config SCREEN_LOWER_WAVEFORM
-            bool "Live waveform"
-        config SCREEN_LOWER_LOG
-            bool "Scrolling log"
-    endchoice
+            Uses uxTaskGetSystemState(), which holds the FreeRTOS kernel lock while it walks
+            all tasks and delays the DRDY wake-up on core 1. Measured: one lost sample per
+            print at 2000 SPS. Turn on only while profiling, never while recording.
 
 endmenu
+

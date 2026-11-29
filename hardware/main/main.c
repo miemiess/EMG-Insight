@@ -28,7 +28,6 @@
 #include "ads1292.h"
 #include "emg_link.h"
 #include "status_display.h"
-#include "wave_view.h"
 
 static const char *TAG = "main";
 
@@ -207,7 +206,12 @@ static void cpu_load_update(uint8_t load[2])
     last_time = now;
 }
 
-/* Every 10 s: CPU share of each task since the previous call (busy tasks only). */
+#if CONFIG_EMG_DEBUG_TASK_STATS
+/*
+ * Every 10 s: CPU share of each task since the previous call (busy tasks only).
+ * Debug only: uxTaskGetSystemState() walks every task list while holding the kernel lock,
+ * which also stalls the DRDY wake-up on core 1; measured 1 lost sample per call at 2000 SPS.
+ */
 static void task_top_print(void)
 {
     enum { MAX_TASKS = 32 };
@@ -243,10 +247,13 @@ static void task_top_print(void)
     }
     puts(line);
 }
+#endif
 
 static void report_task(void *arg)
 {
+#if CONFIG_EMG_DEBUG_TASK_STATS
     uint32_t reports = 0;
+#endif
     display_stats_t r;
     while (true) {
         if (xQueueReceive(s_report_q, &r, portMAX_DELAY) != pdTRUE) continue;
@@ -269,7 +276,9 @@ static void report_task(void *arg)
                esp_log_timestamp(), TAG, r.sps, r.dropped_total, r.bad_total,
                r.min_uv[0], r.max_uv[0], r.mean_uv[0], r.min_uv[1], r.max_uv[1], r.mean_uv[1], loff_text,
                r.lat_mean_us, r.lat_max_us, r.cpu_load[0], r.cpu_load[1]);
+#if CONFIG_EMG_DEBUG_TASK_STATS
         if (++reports % 10 == 0) task_top_print();
+#endif
     }
 }
 
@@ -398,10 +407,6 @@ static void acquisition_task(void *arg)
     uint32_t dropped_prev = 0, dropped_total = 0;
     uint32_t next_index = 0; /* sample index: counts every DRDY, read or missed */
     uint8_t loff = 0;        /* OR of lead-off flags over the current second */
-#if CONFIG_SCREEN_LOWER_WAVEFORM
-    static wave_decimator_t wave;
-    wave_decimator_reset(&wave, ads1292_rate_hz(s_settings.rate));
-#endif
     stats_reset(&cs[0]);
     stats_reset(&cs[1]);
     stream_set(&st, EMG_LINK_STREAM_OFF);
@@ -417,9 +422,6 @@ static void acquisition_task(void *arg)
                 dropped_prev = 0;
                 stats_reset(&cs[0]);
                 stats_reset(&cs[1]);
-#if CONFIG_SCREEN_LOWER_WAVEFORM
-                wave_decimator_reset(&wave, ads1292_rate_hz(s_settings.rate));
-#endif
             }
         }
 
@@ -455,9 +457,6 @@ static void acquisition_task(void *arg)
         const float uv2 = ads1292_code_to_uv(s.ch[1], s_settings.pga);
         stats_add(&cs[0], uv1);
         stats_add(&cs[1], uv2);
-#if CONFIG_SCREEN_LOWER_WAVEFORM
-        wave_decimator_add(&wave, uv1, uv2); /* a few float ops; a queue post every 20 ms */
-#endif
         if (st.mode == EMG_LINK_STREAM_RAW) {
             raw_add(&st, index, &s, flags);
         } else if (st.mode == EMG_LINK_STREAM_FLOAT) {

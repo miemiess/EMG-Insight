@@ -486,19 +486,6 @@ void lcd_show_picture(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
     lcd_unlock();
 }
 
-void lcd_draw_bitmap_raw(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
-                         const void *pixels)
-{
-    if (!pixels || width == 0 || height == 0 || !lcd_lock()) return;
-    if ((uint32_t)x + width <= s_width && (uint32_t)y + height <= s_height) {
-        /* esp_lcd 按总线的 max_transfer_sz 自动分块，最后一块发完时触发 lcd_on_flush_done */
-        if (esp_lcd_panel_draw_bitmap(s_panel, x, y, x + width, y + height, pixels) == ESP_OK) {
-            xSemaphoreTake(s_flush_done, portMAX_DELAY);
-        }
-    }
-    lcd_unlock();
-}
-
 /* ---------------- 文字 ---------------- */
 
 void lcd_set_back_color(uint16_t color)
