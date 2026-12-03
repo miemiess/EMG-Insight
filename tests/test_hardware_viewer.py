@@ -157,6 +157,8 @@ def test_gesture_evaluate_needs_two_rounds():
 
 def test_gesture_schedule_timing():
     import os
+    pytest.importorskip("PySide6", reason="上位机依赖：pip install -e .[hardware]")
+    pytest.importorskip("pyqtgraph", reason="上位机依赖：pip install -e .[hardware]")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import gesture_guide as GG
     sched = GG.build_schedule(rounds=5, hold_s=3, relax_s=3)

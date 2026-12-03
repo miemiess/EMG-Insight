@@ -36,29 +36,29 @@ CSS = """
   @bottom-left { content: "第 12 组  ·  Production Ready ML"; font: 8.5pt "Microsoft YaHei", sans-serif; color: #64748b; }
   @bottom-right { content: counter(page); font: 8.5pt "Microsoft YaHei", sans-serif; color: #64748b; } }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; font-size: 10pt;
-  line-height: 1.68; color: #1f2933; margin: 0; }
+body { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; font-size: 9.6pt;
+  line-height: 1.58; color: #1f2933; margin: 0; }
 h1 { font-size: 20pt; line-height: 1.35; color: #0f766e; margin: 0 0 4pt; }
 .subtitle { color: #64748b; font-size: 9.5pt; margin: 0 0 14pt; padding-bottom: 8pt; border-bottom: 1.5pt solid #0f766e; }
-h2 { font-size: 15pt; color: #0f766e; margin: 20pt 0 8pt; padding-top: 6pt; border-top: 1pt solid #cfe5e2; break-after: avoid; }
+h2 { font-size: 14pt; color: #0f766e; margin: 14pt 0 6pt; padding-top: 6pt; border-top: 1pt solid #cfe5e2; break-after: avoid; }
 h2.first { margin-top: 4pt; border-top: none; }
-h3 { font-size: 11.5pt; color: #134e4a; margin: 14pt 0 6pt; break-after: avoid; }
-p { margin: 0 0 7pt; text-align: justify; }
+h3 { font-size: 11pt; color: #134e4a; margin: 10pt 0 5pt; break-after: avoid; }
+p { margin: 0 0 6pt; text-align: justify; }
 a { color: #0f766e; text-decoration: none; }
 strong { color: #0f172a; }
-table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 8.6pt; line-height: 1.5; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 8.3pt; line-height: 1.45; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 th { background: #e6f2f1; color: #134e4a; font-weight: 600; text-align: left; }
-th, td { border: 0.6pt solid #cbd5e1; padding: 3.5pt 5pt; vertical-align: top; }
+th, td { border: 0.6pt solid #cbd5e1; padding: 2.5pt 4.5pt; vertical-align: top; }
 td[align="right"], th[align="right"] { text-align: right; white-space: nowrap; }
 code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.4pt; background: #f1f5f9; padding: 0 2pt; border-radius: 2pt; }
 pre { background: #f8fafc; border: 0.6pt solid #e2e8f0; border-radius: 3pt; padding: 6pt 8pt; white-space: pre-wrap;
   word-break: break-all; font-size: 8.2pt; line-height: 1.45; break-inside: avoid; }
 pre code { background: none; padding: 0; }
 p.figure { text-align: center; margin: 8pt 0 2pt; break-inside: avoid; break-after: avoid; }
-p.figure img { max-width: 100%; max-height: 172mm; }
-p.caption { font-size: 8.6pt; color: #475569; line-height: 1.55; margin: 2pt 0 10pt; }
+p.figure img { max-width: 100%; max-height: 128mm; }
+p.caption { font-size: 8.2pt; color: #475569; line-height: 1.5; margin: 2pt 0 8pt; }
 pre.mermaid { background: none; border: none; text-align: center; padding: 0; margin: 8pt 0 2pt; font-family: "Microsoft YaHei"; }
 pre.mermaid svg { max-width: 100% !important; max-height: 150mm; }
 ol { padding-left: 18pt; margin: 0 0 8pt; }

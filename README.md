@@ -19,10 +19,12 @@
 | D 力度三档 | 同上 | 类别平衡随机森林 | macro-F1 0.511 | 多数类 0.230；回归后分档 0.376 | [报告](results/force/levels/report.md) |
 | D 两日力量变化 | 同上，跨日复测 | 十路预测 + 岭回归 | 变化 MAE 27.8，方向判对 14/18 | 始终报零 38.0 | [报告](results/force/change/report.md) |
 | E 自感疲劳三级 | Zenodo，同侧四路，13 人四折 | 平滑与个人基线特征 + 逻辑回归 + 单调约束 | macro-F1 0.496（第一版 0.388） | 仅运动时长 0.526；多数类 0.215 | [报告](results/fatigue/full_dataset/report.md) |
+| G 自制两通道设备 | ESP32-S3 + ADS1292R，前臂 2 通道，1 名组员实测（按轮留一） | RMS/MAV/WL + LDA | 四类手势准确率 85.8% | UCI 同两位置换人不校准 78.4%，本人 12 s 校准 89.8% | [报告](results/hardware/report.md) |
 
 - **主要发现：** 跨用户泛化主要受训练人数影响（[学习曲线](results/learning_curve/report.md)）；用记录开头的静息段做个人校准是最有效的改进。
 - **疲劳任务的结论：** 肌电模型改进后仍不如只看运动时长，现有数据不足以证明肌电比运动时长更能预测新用户的主观疲劳。
 - **手势“未知”拒识：** 手势模型对低置信度窗口输出“未知”，被接受窗口的准确率升到 93.6%。
+- **自制设备：** 两片电极贴在掌侧屈肌和背侧伸肌，就能现场区分四类手势；换人时先录约 12 秒校准。当前瓶颈是掌侧干电极的噪声，不是模型。G 的跨人分析另用了由实测信号生成、明确标为仿真的用户，只用于检验流程。
 
 ## 手势通道减少实验
 
@@ -40,9 +42,9 @@ python -m emginsight.gesture.channel_ablation
 | --- | --- |
 | 看网页 | [GitHub Pages](https://miemiess.github.io/ML_GruopWork/)，或本地打开 `demo/web/index.html`（先按[网页说明](demo/web/README.md)导出快照）。每个实验台有观察案例、训练过程动画和开发过程三种视图。 |
 | 用 Docker 预测自己的文件 | [部署说明](deploy/README.md)：把数据放进对应的 `input/`，对 Compose 文件执行 **Compose Up**。手势、指力、两日变化、疲劳各一个镜像。 |
-| 复现实验 | `python -m emginsight.gesture.experiment`<br>`python -m emginsight.force.regression` · `python -m emginsight.force.levels` · `python -m emginsight.force.change_experiment`<br>`python -m emginsight.fatigue.full_dataset` · `python -m emginsight.learning_curve` |
+| 复现实验 | `python -m emginsight.gesture.experiment` · `python -m emginsight.gesture.channel_ablation`<br>`python -m emginsight.force.regression` · `python -m emginsight.force.levels` · `python -m emginsight.force.change_experiment`<br>`python -m emginsight.fatigue.full_dataset` · `python -m emginsight.learning_curve`<br>G：`python hardware/tools/analysis/device_experiments.py`（需自采数据，见最终报告附录 A） |
 | 跑测试 | `python -m pytest` |
-| 设备端（ESP32-S3 + ADS1292 采集前臂双通道肌电，实时手势识别） | [设备端说明](hardware/README.md)：ESP-IDF v6.1，在 `hardware/` 中执行 `idf.py build`。目标与步骤见[实施计划](hardware/docs/实施计划-双通道手势识别.md)，电极贴放见[贴放指引](hardware/docs/贴放指引-前臂双通道手势.md)。 |
+| 设备端（ESP32-S3 + ADS1292R 采集前臂双通道肌电） | [设备端说明](hardware/README.md)：ESP-IDF v6.1，在 `hardware/` 中执行 `idf.py build`；上位机先 `pip install -e .[hardware]`，再按[上位机说明](hardware/tools/viewer/README.md)运行。目标与步骤见[实施计划](hardware/docs/实施计划-双通道手势识别.md)，电极贴放见[贴放指引](hardware/docs/贴放指引-前臂双通道手势.md)。 |
 
 复现前把公开数据解压到 `data/raw/` 下的对应目录，见[数据准备说明](docs/datasets.md)。模型文件较大，不上传 Git，由各实验命令生成到 `results/runs/`。
 
@@ -59,12 +61,13 @@ src/emginsight/
   learning_curve.py  跨任务：训练用户数对效果的影响
 
 tests/         与 src 同构
-results/       各任务报告与结果表；模型和缓存在 runs/（不上传）
+results/       各任务报告与结果表（含 hardware/ 设备实验）；模型和缓存在 runs/（不上传）
 demo/web/      网页：页面、css/、js/，export/ 导出快照并打包到 build/pages
 deploy/        四个 Docker 推理镜像
-docs/          数据说明、实验记录模板、开发日志、课程说明与提案
+docs/          最终报告（md + PDF，build_report_pdf.py 生成）、数据说明、开发日志、课程说明与提案
 data/          本地原始数据（不上传）
-hardware/      设备端：ESP32-S3 + ADS1292 固件（ESP-IDF 工程）、设备端文档；厂商资料在 vendor/（不上传）
+hardware/      设备端：ESP32-S3 + ADS1292R 固件（ESP-IDF 工程）、PySide6 上位机（tools/viewer）、
+               电极位置分析（tools/placement）、设备实验与仿真用户（tools/analysis）；厂商资料在 vendor/（不上传）
 ```
 
 与数据集无关、多个任务共用的代码放在 `common/`、`features/`、`models/`；只属于某个数据集的读取、标签和实验流程放在对应任务包里，任务包之间不互相引用。详见[代码说明](src/emginsight/README.md)。
@@ -100,5 +103,7 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 python -m pytest
 ```
+
+要运行设备上位机，再装 `python -m pip install -e ".[hardware]"`（PySide6、pyqtgraph、pyserial）。没装时，依赖 PySide6 的 1 项测试会自动跳过。
 
 PowerShell 无法激活时，可用 `.venv\Scripts\python.exe` 代替 `python`。协作流程见[贡献指南](CONTRIBUTING.md)，开发记录见[开发日志](docs/开发日志.md)，背景见[项目提案](docs/Group_12_EMGInsight_Visual_Proposal_Revised.pdf)。
