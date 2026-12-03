@@ -5,9 +5,9 @@ Run from the repository root:
     .venv\\Scripts\\python hardware\\tools\\viewer\\viewer.py
 
 Shows both channels live (raw or 20-450 Hz + 50 Hz notch, the same causal filter design as
-the analysis code), the spectrum with MNF/MDF, per-second RMS and MDF trends, lead-off status
-and link quality. Recording happens only in acquisition mode (wizard.py), which guides the
-operator through the collection guide and stores lossless raw ADC codes.
+the analysis code), the spectrum with MNF/MDF, the per-second RMS trend, lead-off status
+and link quality. Recording happens only in acquisition mode (acquisition.py), which stores
+lossless raw ADC codes.
 Protocol: hardware/docs/通信协议.md.
 """
 from __future__ import annotations
@@ -28,7 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dsp  # noqa: E402
 import protocol as P  # noqa: E402
 from recording import Recorder  # noqa: E402
-from wizard import AcquisitionWizard, FreePanel  # noqa: E402
+from acquisition import FreePanel  # noqa: E402
+from gesture_guide import GestureGuide  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DATA_ROOT = REPO_ROOT / "data" / "raw" / "AD1292"
@@ -123,7 +124,6 @@ class Viewer(QtWidgets.QMainWindow):
         self.total_samples = 0
         self.trend_t: deque = deque(maxlen=TREND_POINTS)
         self.trend_rms: deque = deque(maxlen=TREND_POINTS)
-        self.trend_mdf: deque = deque(maxlen=TREND_POINTS)
         self.loff_second = 0
         self.loff_shown = 0
         self.loff_history: deque = deque(maxlen=10)  # per-second OR of lead-off flags
@@ -159,14 +159,12 @@ class Viewer(QtWidgets.QMainWindow):
         self.stream_btn = QtWidgets.QPushButton("开始采集")
         self.stream_btn.clicked.connect(self._toggle_stream)
         self.acq_kind = QtWidgets.QComboBox()
-        for text, key in (("普通录制", "free"), ("Zenodo 采集", "zenodo"), ("MY 采集", "my")):
-            self.acq_kind.addItem(text, key)
-        self.acq_kind.setCurrentIndex(1)
-        self.acq_kind.setToolTip("普通录制：手动开始/停止；Zenodo 采集：按 Zenodo trial_5/6 协议分步引导；"
-                                 "MY 采集：按自己设定的弯举方案分步引导")
+        self.acq_kind.addItem("手势采集（引导）", "gesture")
+        self.acq_kind.addItem("普通录制", "free")
+        self.acq_kind.setToolTip("手势采集：分步引导贴电极、检查信号、自动提示 4 个手势并当场评估；普通录制：手动开始/停止")
         self.acq_btn = QtWidgets.QPushButton("采集模式")
         self.acq_btn.setCheckable(True)
-        self.acq_btn.setToolTip("按采集指南一步步完成静息检查、MVC、疲劳试验并录制")
+        self.acq_btn.setToolTip("进入所选的采集面板（波形缩到右侧）")
         self.acq_btn.setStyleSheet("QPushButton:checked { background:#1565c0; color:white; }")
         self.acq_btn.toggled.connect(self.set_acq_mode)
         for w in (QtWidgets.QLabel("端口"), self.port_box, refresh, self.baud_box, self.connect_btn,
@@ -221,23 +219,18 @@ class Viewer(QtWidgets.QMainWindow):
             self.spec_plot.addItem(ln)
         self.rms_plot = side.addPlot(row=1, col=0, title="RMS 趋势（每秒）")
         self.rms_plot.setLabel("left", "RMS", units="µV")
+        self.rms_plot.setLabel("bottom", "采集时间", units="s")
         self.rms_curves = [self.rms_plot.plot(pen=pg.mkPen(CH_COLORS[c])) for c in range(2)]
-        self.mdf_plot = side.addPlot(row=2, col=0, title="MDF 趋势（每秒）")
-        self.mdf_plot.setLabel("left", "MDF", units="Hz")
-        self.mdf_plot.setLabel("bottom", "采集时间", units="s")
-        self.mdf_plot.setXLink(self.rms_plot)
-        self.mdf_curves = [self.mdf_plot.plot(pen=pg.mkPen(CH_COLORS[c])) for c in range(2)]
         split.addWidget(self.time_plots)
         split.addWidget(side)
         split.setSizes([900, 500])
         self.side_panel = side
-        self.panels = {"free": FreePanel(self), "zenodo": AcquisitionWizard(self, "zenodo"),
-                       "my": AcquisitionWizard(self, "my")}
+        self.panels = {"gesture": GestureGuide(self), "free": FreePanel(self)}
         self.panel_stack = QtWidgets.QStackedWidget()
         for panel in self.panels.values():
             panel.finished.connect(lambda: self.acq_btn.setChecked(False))
             self.panel_stack.addWidget(panel)
-        self.panel = self.panels["zenodo"]
+        self.panel = self.panels["gesture"]
         self.panel_stack.hide()
         self.main_split = QtWidgets.QSplitter()
         self.main_split.addWidget(self.panel_stack)
@@ -278,7 +271,7 @@ class Viewer(QtWidgets.QMainWindow):
         self._update_record_controls()
 
     def _update_record_controls(self) -> None:
-        # in acquisition mode the wizard sets the parameters; never change them while recording
+        # settings are locked in acquisition mode and while recording
         free = self.recorder is None and not self.acq_mode and self.reader is not None
         for w in (self.apply_btn, self.rate_box, self.range_box, self.input_box, self.stream_btn):
             w.setEnabled(free)
@@ -438,11 +431,6 @@ class Viewer(QtWidgets.QMainWindow):
         last = self.filt[-int(self.fs):]
         self.trend_t.append(self.total_samples / self.fs)
         self.trend_rms.append(dsp.rms(last))
-        if np.isfinite(last).all():
-            f, p = dsp.spectrum(last, self.fs)
-            self.trend_mdf.append(dsp.mean_median_frequency(f, p)[1])
-        else:
-            self.trend_mdf.append(np.array([np.nan, np.nan]))
         self.loff_shown = self.loff_second
         self.loff_history.append(self.loff_second)
         self.loff_second = 0
@@ -531,7 +519,7 @@ class Viewer(QtWidgets.QMainWindow):
             if self.recorder:
                 r = self.recorder
                 self.record_label.setText(
-                    f"● 录制中 {r.samples / self.fs:6.1f} s  疲劳 {r.rating}  丢失 {r.lost}  → {r.folder.name}")
+                    f"● 录制中 {r.samples / self.fs:6.1f} s  丢失 {r.lost}  → {r.folder.name}")
         if not self.dirty:
             return
         self.dirty = False
@@ -558,10 +546,9 @@ class Viewer(QtWidgets.QMainWindow):
                              for c in range(2)))
         if self.trend_t:
             t = np.array(self.trend_t)
-            rms_arr, mdf_arr = np.array(self.trend_rms), np.array(self.trend_mdf)
+            rms_arr = np.array(self.trend_rms)
             for c in range(2):
                 self.rms_curves[c].setData(t, rms_arr[:, c])
-                self.mdf_curves[c].setData(t, mdf_arr[:, c], connect="finite")
 
     def _update_device_label(self) -> None:
         if not self.info:

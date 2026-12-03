@@ -1,11 +1,10 @@
 """Lossless recordings for the machine-learning side.
 
-Layout (hardware/docs/采集指南-肱二头肌疲劳.md, section 7):
+Layout:
 
     <root>/<subject>/session_<YYYYMMDD>_<n>/<recording>/
         emg.csv      sample_index, ch1_code, ch2_code, flags
         events.csv   sample_index, t_s, event
-        ratings.csv  sample_index, t_s, label          (fatigue level changes 1/2, written on close)
         meta.json    settings, versions, unit conversion, link quality
 
 sample_index counts every ADC conversion since the device started acquiring (missed samples
@@ -68,12 +67,10 @@ class Recorder:
         self._events_f = open(self.folder / "events.csv", "w", newline="")
         self._events = csv.writer(self._events_f)
         self._events.writerow(["sample_index", "t_s", "event"])
-        self._ratings: list[tuple[int, int]] = []  # (sample_index, label); written on close (undo-able)
         self.first_index: int | None = None
         self.last_index: int | None = None
         self.samples = 0
         self.lost = 0
-        self.rating = 0
         self._write_meta()
 
     # ------------------------------------------------------------------ data
@@ -109,26 +106,6 @@ class Recorder:
     def now_index(self) -> int:
         return self._now_index()
 
-    def set_rating(self, label: int) -> None:
-        """Record a change of the self-perceived fatigue level (only upwards)."""
-        if label <= self.rating:
-            return
-        self.rating = label
-        self._ratings.append((self._now_index(), label))
-
-    def undo_rating(self) -> bool:
-        """Remove the last rating change (operator pressed the wrong key)."""
-        if not self._ratings:
-            return False
-        self._ratings.pop()
-        self.rating = self._ratings[-1][1] if self._ratings else 0
-        self.event("rating_undo")
-        return True
-
-    @property
-    def ratings(self) -> list[tuple[int, int]]:
-        return list(self._ratings)
-
     def update_meta(self, values: dict) -> None:
         self.meta.update(values)
         self._write_meta()
@@ -145,11 +122,6 @@ class Recorder:
         )
         if extra:
             self.meta.update(extra)
-        with open(self.folder / "ratings.csv", "w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["sample_index", "t_s", "label"])
-            for i, label in self._ratings:
-                w.writerow([i, self._t(i), label])
         for f in (self._emg, self._events_f):
             f.close()
         self._write_meta()
@@ -160,7 +132,7 @@ class Recorder:
 
 
 def load_recording(folder: str | Path) -> dict:
-    """Read one recording. Returns fs, sample_index, t_s, codes, uv (n x 2), flags, events, ratings, meta."""
+    """Read one recording. Returns fs, sample_index, t_s, codes, uv (n x 2), flags, events, meta."""
     folder = Path(folder)
     meta = json.loads((folder / "meta.json").read_text("utf-8"))
     emg = np.loadtxt(folder / "emg.csv", delimiter=",", skiprows=1, dtype=np.int64, ndmin=2)
@@ -174,7 +146,6 @@ def load_recording(folder: str | Path) -> dict:
         "flags": emg[:, 3].astype(np.uint8),
         "meta": meta,
     }
-    for name in ("events", "ratings"):
-        with open(folder / f"{name}.csv", newline="") as f:
-            out[name] = list(csv.DictReader(f))
+    with open(folder / "events.csv", newline="") as f:
+        out["events"] = list(csv.DictReader(f))
     return out

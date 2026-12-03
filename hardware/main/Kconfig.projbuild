@@ -45,8 +45,8 @@ menu "ADS1292 Configuration"
         prompt "Data rate"
         default ADS1292_RATE_2000
         help
-            Fatigue analysis needs 2000 SPS: the ADS1292 digital filter bandwidth
-            is about 0.262 x data rate, and the features use 20-450 Hz.
+            Use 2000 SPS: the ADS1292 digital filter bandwidth is about 0.262 x data
+            rate, and the EMG filter and features use 20-450 Hz.
         config ADS1292_RATE_500
             bool "500 SPS"
         config ADS1292_RATE_1000

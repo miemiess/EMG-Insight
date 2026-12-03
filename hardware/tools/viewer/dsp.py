@@ -2,8 +2,7 @@
 
 The band-pass uses the same design as emginsight.common.signal.bandpass (4th-order
 Butterworth, causal SOS), applied chunk by chunk with persistent state so the live view
-matches what the offline analysis will see. MDF/MNF use the 20-450 Hz band, as in the
-fatigue features.
+matches what the offline analysis will see. MDF/MNF use the 20-450 Hz band.
 """
 from __future__ import annotations
 
