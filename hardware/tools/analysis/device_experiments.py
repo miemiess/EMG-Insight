@@ -1,4 +1,4 @@
-"""Experiments for the two-channel device (final report, section F).
+"""Experiments for the two-channel device (task G: report section 7, docs/README.md section 6.9).
 
 Measured:   data/raw/AD1292/S01/session_20261203_4/gestures_1 - one volunteer, dry electrodes,
             5 rounds x (rest, fist, wrist flexion, wrist extension), 3 s holds
@@ -673,7 +673,7 @@ def write_report(m: dict, path: Path) -> None:
     e = s["experiments"]
     b = e["baseline"]
     lines = [
-        "# F 任务 · 自制双通道设备：实测 S01、UCI 两位置对照与仿真用户",
+        "# G 任务 · 自制双通道设备：实测 S01、UCI 两位置对照与仿真用户",
         "",
         f"实测 S01（干电极、左前臂）5 轮 × 4 个动作，留一轮交叉验证准确率 **{b['accuracy'] * 100:.1f}%**，"
         f"macro-F1 {b['macro_f1']:.3f}。仿真用户由 S01 生成，只用于检验跨用户流程，不是实测参与者。",

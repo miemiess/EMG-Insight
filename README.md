@@ -6,7 +6,7 @@
 
 成员：Ma Mingyang、Han Yuchen、Zhou Ying、Wei Xin、Gao Ruiyan、Li Ji。
 
-**进度：基础工作（A 数据处理、B 公共特征与模型、C 手势、D 指力、E 疲劳）已全部完成。** 剩下 F：汇总结果、通道减少对比、最终报告与展示。
+**进度：基础工作（A 数据处理、B 公共特征与模型、C 手势、D 指力、E 疲劳）已全部完成。** 剩下 F：汇总结果、通道减少对比、最终报告与展示。另有 G：自制两通道设备（ESP32-S3 + ADS1292R），已完成一名组员的四类手势实测，见[设备实验报告](results/hardware/report.md)和[最终报告](docs/README.md) 6.9 节。
 
 ## 结果一览
 
