@@ -5,7 +5,7 @@ Mermaid diagrams are drawn by mermaid.js from jsDelivr, so the build needs inter
 
 Run from the repository root:
     .venv\\Scripts\\python docs\\build_report_pdf.py
-    .venv\\Scripts\\python docs\\build_report_pdf.py docs\\最终报告初稿.md docs\\最终报告初稿.pdf
+    .venv\\Scripts\\python docs\\build_report_pdf.py docs\\最终报告-提交版.md docs\\最终报告-提交版.pdf
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
-DEFAULT_MD = DOCS / "最终报告初稿.md"
+DEFAULT_MD = DOCS / "最终报告-提交版.md"
 BROWSERS = [
     os.environ.get("REPORT_BROWSER", ""),
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
