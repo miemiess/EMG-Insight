@@ -45,3 +45,6 @@
 .intro{padding:22px 0 18px}
 .intro h1{font-size:clamp(28px,3.2vw,44px);letter-spacing:-.04em}
 .devChart{margin:4px 0 14px}
+
+.presentLink{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:600;color:#172314;background:var(--mint);transition:transform .18s,box-shadow .18s}
+.presentLink:hover{transform:translateY(-1px);box-shadow:0 8px 24px -8px #b3f69088}

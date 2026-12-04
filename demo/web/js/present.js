@@ -1,6 +1,7 @@
 "use strict";
 // EMGInsight presentation engine: scenes on a 1920x1080 stage, one key press = one step.
 // Keys: → / Space / PageDown next · ← / PageUp back · Home / End · F fullscreen · N notes · A autoplay
+// Transitions between neighbouring scenes are chosen per scene (`in:` in present-deck.js), reversed when going back.
 //       ` or C console (jump + debug) · H help
 // URL: present.html#scene.step jumps to a step; ?still shows every animation in its final state (for PDF export).
 (() => {
@@ -62,6 +63,7 @@
       return () => { cancelAnimationFrame(id); if (alive) { alive = false; h.loops--; } };
     },
     instant: false,
+    fxLog: [],
   };
 
   // ------------------------------------------------------------------ stage
@@ -123,32 +125,163 @@
     h.instant = false;
   }
 
+  // ------------------------------------------------------------------ scene transitions
+  // Each scene may declare `in: {type, ...}` = how it enters from the previous scene. Going back plays the
+  // same transition in reverse. Types follow the layout relation between the two scenes:
+  //   glide     vertical cross-fade (default)          pan       camera pans sideways inside a chapter
+  //   morph     cards with the same data-morph key fly and reshape into their counterpart (container transform)
+  //   dive      zoom into an element of the old scene (in.from = selector in the old scene)
+  //   pullback  camera pulls back                      wipe      a chapter band sweeps across with the chapter name
+  //   iris      the new scene opens as a circle from in.focus (selector in the new scene)
+  const fx = document.createElement("div");
+  fx.id = "fx";
+  stage.appendChild(fx);
+  const EASE = "cubic-bezier(.65,0,.35,1)", OUT = "cubic-bezier(.2,.8,.2,1)", IN = "cubic-bezier(.55,0,.75,.2)";
+  let fxRun = null;
+
+  function stageBox(el, dy = 0) {
+    const r = el.getBoundingClientRect(), b = stage.getBoundingClientRect();
+    return {x: (r.left - b.left) / scaleNow, y: (r.top - b.top) / scaleNow - dy, w: r.width / scaleNow, h: r.height / scaleNow};
+  }
+  const centre = el => { const r = stageBox(el); return {x: r.x + r.w / 2, y: r.y + r.h / 2}; };
+  // an element waiting for its data-at reveal sits 26px lower; measure where it will land
+  const pending = el => (el.matches("[data-at]:not(.in):not(.fade)") ? 26 : 0);
+
+  function runFx(type, cfg, O, N, forward, chapter) {
+    const A = [], ghosts = [], d = forward ? 1 : -1;
+    const anim = (el, frames, opts) => { const a = el.animate(frames, {fill: "both", ...opts}); A.push(a); return a; };
+    let reveal = 300;
+
+    // both scenes leave CSS transitions to the Web Animations below
+    O.style.transition = N.style.transition = "none";
+    O.style.visibility = "visible";
+    let pairs = [];
+    if (type === "morph") {                    // measure in final layout before anything moves
+      N.style.visibility = "visible"; N.style.transform = "none"; N.style.opacity = "0";
+      const olds = new Map(h.$$("[data-morph]", O).map(e => [e.dataset.morph, e]));
+      pairs = h.$$("[data-morph]", N).filter(e => olds.has(e.dataset.morph))
+        .map(e => ({o: olds.get(e.dataset.morph), n: e, a: stageBox(olds.get(e.dataset.morph)), b: stageBox(e, pending(e))}));
+    }
+    O.classList.remove("active"); O.classList.toggle("past", forward);
+    N.classList.remove("past"); N.classList.add("active");
+    N.style.visibility = "visible"; N.style.transform = "none"; N.style.opacity = "1";
+
+    if (type === "pan") {
+      anim(O, [{transform: "translateX(0)", opacity: 1}, {transform: `translateX(${-240 * d}px)`, opacity: 0}], {duration: 650, easing: "cubic-bezier(.4,0,.2,1)"});
+      anim(N, [{transform: `translateX(${240 * d}px)`, opacity: 0}, {transform: "translateX(0)", opacity: 1}], {duration: 900, delay: 100, easing: OUT});
+      reveal = 260;
+    } else if (type === "dive" || type === "pullback") {
+      const zoomIn = (type === "dive") === forward;          // a dive played backwards is a pull-back
+      const target = forward ? O : N, sel = cfg.from && h.$(cfg.from, target);
+      const p = sel ? centre(sel) : {x: 960, y: 540};
+      const near = 1.75, far = .84;
+      if (zoomIn) {
+        O.style.transformOrigin = `${p.x}px ${p.y}px`;
+        anim(O, [{transform: "scale(1)", opacity: 1}, {transform: `scale(${near})`, opacity: 0}], {duration: 750, easing: IN});
+        anim(N, [{transform: `scale(${far})`, opacity: 0}, {transform: "scale(1)", opacity: 1}], {duration: 900, delay: 260, easing: OUT});
+      } else {
+        N.style.transformOrigin = `${p.x}px ${p.y}px`;
+        anim(O, [{transform: "scale(1)", opacity: 1}, {transform: `scale(${far})`, opacity: 0}], {duration: 650, easing: IN});
+        anim(N, [{transform: `scale(${near})`, opacity: 0}, {transform: "scale(1)", opacity: 1}], {duration: 950, delay: 180, easing: OUT});
+      }
+      reveal = 520;
+    } else if (type === "wipe") {
+      const n = h.chapters.indexOf(chapter) + 1;
+      const band = document.createElement("div");
+      band.className = "wipe-band";
+      band.innerHTML = `<small>${String(n).padStart(2, "0")} / ${String(h.chapters.length).padStart(2, "0")}</small><b>${chapter}</b>`;
+      fx.appendChild(band); ghosts.push(band);
+      const T = 1300, S = .42;                                // swap scenes while the band covers the stage
+      anim(band, [{transform: `translateX(${-102 * d}%)`, easing: "cubic-bezier(.7,0,.3,1)"}, {transform: "translateX(0)", offset: S},
+        {transform: "translateX(0)", offset: S + .14, easing: "cubic-bezier(.7,0,.3,1)"}, {transform: `translateX(${102 * d}%)`}], {duration: T, easing: "linear"});
+      anim(h.$("b", band), [{transform: `translateX(${160 * d}px)`, opacity: 0}, {transform: `translateX(${160 * d}px)`, opacity: 0, offset: .2},
+        {transform: "translateX(0)", opacity: 1, offset: S + .02}, {transform: "translateX(0)", opacity: 1, offset: S + .14}, {transform: `translateX(${-160 * d}px)`, opacity: 0}],
+        {duration: T, easing: "cubic-bezier(.3,0,.2,1)"});
+      anim(O, [{opacity: 1}, {opacity: 1, offset: S}, {opacity: 0, offset: S + .001}, {opacity: 0}], {duration: T});
+      anim(N, [{opacity: 0, transform: `translateX(${90 * d}px)`}, {opacity: 0, transform: `translateX(${90 * d}px)`, offset: S},
+        {opacity: 1, transform: `translateX(${90 * d}px)`, offset: S + .001, easing: OUT}, {opacity: 1, transform: "translateX(0)"}], {duration: T});
+      reveal = 760;
+    } else if (type === "iris") {
+      const opening = forward, top = opening ? N : O;        // the later scene is on top in the stage
+      const sel = cfg.focus && h.$(cfg.focus, top);
+      const p = sel ? centre(sel) : {x: 960, y: 540}, R = 2300;
+      const small = `circle(0px at ${p.x}px ${p.y}px)`, big = `circle(${R}px at ${p.x}px ${p.y}px)`;
+      anim(top, [{clipPath: opening ? small : big}, {clipPath: opening ? big : small}], {duration: 1050, easing: EASE});
+      const under = opening ? O : N;
+      anim(under, opening ? [{transform: "scale(1)", opacity: 1}, {transform: "scale(.95)", opacity: .2}]
+        : [{transform: "scale(.95)", opacity: .2}, {transform: "scale(1)", opacity: 1}], {duration: 1050, easing: EASE});
+      const ring = document.createElement("div");
+      ring.className = "iris-ring"; ring.style.left = p.x + "px"; ring.style.top = p.y + "px";
+      fx.appendChild(ring); ghosts.push(ring);
+      anim(ring, [{width: (opening ? 0 : 2 * R) + "px", height: (opening ? 0 : 2 * R) + "px", opacity: 1},
+        {width: (opening ? 2 * R : 0) + "px", height: (opening ? 2 * R : 0) + "px", opacity: .15}], {duration: 1050, easing: EASE});
+      reveal = 420;
+    } else if (type === "morph") {
+      anim(O, [{opacity: 1}, {opacity: 0}], {duration: 320, easing: "ease-out"});
+      anim(N, [{opacity: 0}, {opacity: 1}], {duration: 560, delay: 240, easing: OUT});
+      for (const {o, n, a, b} of pairs) {
+        const cs = getComputedStyle(o);
+        const g = document.createElement("div");
+        g.className = "morph-ghost";
+        g.style.background = cs.backgroundImage !== "none" ? cs.backgroundImage : cs.backgroundColor;
+        g.style.border = `1px solid ${cs.borderTopColor}`;
+        fx.appendChild(g); ghosts.push(g);
+        const rB = getComputedStyle(n).borderTopLeftRadius;
+        anim(g, [{left: a.x + "px", top: a.y + "px", width: a.w + "px", height: a.h + "px", borderRadius: cs.borderTopLeftRadius, opacity: 1},
+          {left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px", borderRadius: rB, opacity: 1, offset: .78},
+          {left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px", borderRadius: rB, opacity: 0}], {duration: 1000, easing: EASE});
+        anim(o, [{opacity: 0}, {opacity: 0}], {duration: 1});
+        anim(n, [{opacity: 0}, {opacity: 0, offset: .72}, {opacity: 1}], {duration: 1000});
+      }
+      reveal = 430;
+    }
+
+    h.fxLog.push(`${index + 1}→${scenes.findIndex(x => x.el === N) + 1} ${type}${type === "morph" ? ` (${pairs.length} pairs)` : ""}`);
+    const run = {ended: false};
+    run.finish = () => {
+      if (run.ended) return;
+      run.ended = true;
+      for (const a of A) { try { a.cancel(); } catch (e) { /* already gone */ } }
+      ghosts.forEach(g => g.remove());
+      for (const el of [O, N]) for (const p of ["visibility", "opacity", "transform", "clipPath", "transformOrigin"]) el.style[p] = "";
+      void O.offsetWidth;
+      O.style.transition = N.style.transition = "";
+      if (fxRun === run) fxRun = null;
+    };
+    Promise.all(A.map(a => a.finished)).then(run.finish, () => {});
+    fxRun = run;
+    return reveal;
+  }
+
   let revealTimer = null;
-  function go(i, k, {instant = false} = {}) {
+  // instant: content shows its final state at once · jump: not a neighbour move, use the plain glide
+  function go(i, k, {instant = false, jump = false} = {}) {
     i = Math.max(0, Math.min(scenes.length - 1, i));
     const s = scenes[i];
     k = Math.max(0, Math.min(s.steps - 1, k));
     clearTimeout(revealTimer);
+    fxRun && fxRun.finish();
     if (i !== index) {
       const forward = i > index, old = scenes[index];
-      if (old) {
-        old.el.classList.remove("active");
-        old.el.classList.toggle("past", forward);        // leaves upwards when moving on, downwards when going back
-        old.stop && old.stop(); old.stop = null;
-        old.leave && old.leave(old.el, h);
-      }
-      // place the incoming scene on the side it arrives from, without animating that placement
+      const boundary = old && (forward ? s : old);              // the later scene describes this boundary
+      const type = !old || STILL ? "none" : jump || Math.abs(i - index) !== 1 ? "glide" : (boundary.in?.type || "glide");
+      if (old) { old.stop && old.stop(); old.stop = null; old.leave && old.leave(old.el, h); }
       s.el.style.transition = "none";
-      s.el.classList.toggle("past", !forward && !!old);
       apply(s, -1, true);
-      void s.el.offsetWidth;
-      s.el.style.transition = "";
-      s.el.classList.remove("past");
-      s.el.classList.add("active");
+      let delay = 260;
+      if (type === "glide" || type === "none") {
+        if (old) { old.el.classList.remove("active"); old.el.classList.toggle("past", forward); }
+        s.el.classList.toggle("past", !forward && !!old);        // arrive from the side we are moving towards
+        void s.el.offsetWidth;
+        s.el.style.transition = "";
+        s.el.classList.remove("past");
+        s.el.classList.add("active");
+      } else {
+        delay = runFx(type, boundary.in || {}, old.el, s.el, forward, s.chapter);
+      }
       index = i;
       s.enter && (s.stop = s.enter(s.el, h) || null);
-      const delay = instant || STILL ? 0 : 260;           // content starts while the scene is still gliding in
-      revealTimer = setTimeout(() => apply(s, k, instant || STILL), delay);
+      revealTimer = setTimeout(() => apply(s, k, instant || STILL), instant || STILL ? 0 : delay);
       const pos = AMBIENT[h.chapters.indexOf(s.chapter) % AMBIENT.length];
       ambient.style.setProperty("--ax", pos[0] + "px"); ambient.style.setProperty("--ay", pos[1] + "px");
       ambient.style.setProperty("--bx", pos[2] + "px"); ambient.style.setProperty("--by", pos[3] + "px");
@@ -166,7 +299,7 @@
 
   const next = () => (step < scenes[index].steps - 1 ? go(index, step + 1) : index < scenes.length - 1 && go(index + 1, 0));
   const prev = () => (step > 0 ? go(index, step - 1) : index > 0 && go(index - 1, scenes[index - 1].steps - 1, {instant: true}));
-  const flatTo = n => { const s = scenes.findLast(x => x.offset < n) || scenes[0]; go(scenes.indexOf(s), n - s.offset - 1, {instant: true}); };
+  const flatTo = n => { const s = scenes.findLast(x => x.offset < n) || scenes[0]; go(scenes.indexOf(s), n - s.offset - 1, {instant: true, jump: true}); };
   const replay = () => {                                   // re-run the current step's animation
     const s = scenes[index], k = step;
     apply(s, k - 1, true);
@@ -214,7 +347,7 @@
     <section class="jump"><input id="cJump" placeholder="jump: 17 · 7.3 · gesture" autocomplete="off" spellcheck="false"><button data-a="jump">go</button></section>
     <section id="cList"></section>
     <section class="dbg"><h4>DEBUG</h4><div id="cDbg"></div>
-      <div class="ctl"><button data-a="overflow">check overflow</button><button data-a="still">still mode</button><button data-a="copy">copy link</button></div>
+      <div class="ctl"><button data-a="overflow">check overflow</button><button data-a="still">still mode</button><button data-a="copy">copy link</button><a class="lablink" href="index.html">open web lab ↗</a></div>
       <div id="cOut"></div></section>`;
   document.body.appendChild(con);
 
@@ -277,17 +410,17 @@
     q = q.trim().toLowerCase();
     if (!q) return;
     let m;
-    if ((m = q.match(/^(\d+)\.(\d+)$/))) return go(+m[1] - 1, +m[2] - 1, {instant: true});
+    if ((m = q.match(/^(\d+)\.(\d+)$/))) return go(+m[1] - 1, +m[2] - 1, {instant: true, jump: true});
     if ((m = q.match(/^\d+$/))) return flatTo(Math.min(h.total, Math.max(1, +q)));
     const i = scenes.findIndex(s => s.chapter.toLowerCase().startsWith(q) || s.title.toLowerCase().includes(q));
-    if (i >= 0) go(i, 0, {instant: true});
+    if (i >= 0) go(i, 0, {instant: true, jump: true});
   }
 
   con.addEventListener("click", e => {
     const b = e.target.closest("[data-a],[data-i]");
     if (!b) return;
-    if (b.dataset.i !== undefined && b.dataset.a === undefined) return go(+b.dataset.i, +(b.dataset.k || 0), {instant: true});
-    ({first: () => go(0, 0, {instant: true}), prev, next, last: () => go(scenes.length - 1, scenes.at(-1).steps - 1, {instant: true}),
+    if (b.dataset.i !== undefined && b.dataset.a === undefined) return go(+b.dataset.i, +(b.dataset.k || 0), {instant: true, jump: true});
+    ({first: () => go(0, 0, {instant: true, jump: true}), prev, next, last: () => go(scenes.length - 1, scenes.at(-1).steps - 1, {instant: true, jump: true}),
       replay, auto: toggleAuto, notes: () => { notes.classList.toggle("on"); renderNotes(); },
       full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
       jump: () => jumpTo(h.$("#cJump", con).value), overflow: checkOverflow,
@@ -313,8 +446,8 @@
     lastKey = k === " " ? "Space" : k;
     if (["ArrowRight", " ", "PageDown", "Enter", "ArrowDown"].includes(k)) { e.preventDefault(); next(); }
     else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(k)) { e.preventDefault(); prev(); }
-    else if (k === "Home") go(0, 0, {instant: true});
-    else if (k === "End") go(scenes.length - 1, scenes.at(-1).steps - 1, {instant: true});
+    else if (k === "Home") go(0, 0, {instant: true, jump: true});
+    else if (k === "End") go(scenes.length - 1, scenes.at(-1).steps - 1, {instant: true, jump: true});
     else if (k === "f" || k === "F") (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
     else if (k === "n" || k === "N") { notes.classList.toggle("on"); renderNotes(); }
     else if (k === "a" || k === "A") toggleAuto();
@@ -329,6 +462,19 @@
     build();
     buildList();
     if (/[?&]console\b/.test(location.search)) { con.classList.add("on"); setTimeout(refreshConsole, 3000); }
+    if (/[?&]selftest\b/.test(location.search)) {          // dev check: walk every step forward and back
+      con.classList.add("on");
+      let n = 0; const total = h.total * 2 - 2;
+      const walk = () => {
+        n < h.total - 1 ? next() : prev();
+        if (++n < total) return setTimeout(walk, 70);
+        const kinds = [...new Set(h.fxLog.map(x => x.split(" ")[1]))];
+        h.$("#cOut", con).innerHTML = `selftest: ${h.fxLog.length} transitions (${kinds.join(", ")}), errors ${errors.length}, now at ${location.hash}<br>` +
+          h.fxLog.filter(x => x.includes("pairs")).join("<br>");
+        refreshConsole();
+      };
+      setTimeout(walk, 400);
+    }
     const m = location.hash.match(/^#(\d+)(?:\.(\d+))?/);
     go(m ? Number(m[1]) - 1 : 0, m && m[2] ? Number(m[2]) - 1 : 0, {instant: !!m});
   }};

@@ -146,7 +146,7 @@
     }});
 
   // ============================================================== 2 · Problem
-  register({chapter: "INTRO", steps: 3, auto: [14, 14, 12],
+  register({chapter: "INTRO", steps: 3, auto: [14, 14, 12], in: {type: "glide"},
     notes: [
       "Here is the same gesture, a fist, recorded from two different people with the same eight-channel armband. The patterns look very different. That is the core difficulty.",
       "Why does it matter? Prosthetic and assistive control, cheaper rehabilitation monitoring, and catching fatigue before injury. All of these are used by new people, not the ones we trained on.",
@@ -159,9 +159,9 @@
           <div class="card" style="padding:20px"><span class="tag">Fist · user 02</span><canvas class="cmp" width="420" height="500" style="width:100%"></canvas></div>
         </div>
         <div class="grid" style="gap:18px">
-          <div class="card compact" data-at="1"><span class="tag">Why it matters</span><h3>Assistive control & rehab</h3><p>Prosthetic hands, wheelchairs and computer access; cheaper, more frequent monitoring between clinic visits.</p></div>
-          <div class="card compact" data-at="1" style="--d:.2s"><span class="tag">Why it is hard</span><h3>Every person differs</h3><p>Electrode position, skin, fat and anatomy all reshape the signal. A model that is great on its training users can fail on the next one.</p></div>
-          <div class="card compact glow" data-at="2"><span class="tag mint">Our rule</span><h3>Score only on unseen people</h3><p>Split by person first, then cut windows. The test users are touched once, after the model is frozen.</p></div>
+          <div class="card compact" data-at="1" data-morph="c0"><span class="tag">Why it matters</span><h3>Assistive control & rehab</h3><p>Prosthetic hands, wheelchairs and computer access; cheaper, more frequent monitoring between clinic visits.</p></div>
+          <div class="card compact" data-at="1" data-morph="c1" style="--d:.2s"><span class="tag">Why it is hard</span><h3>Every person differs</h3><p>Electrode position, skin, fat and anatomy all reshape the signal. A model that is great on its training users can fail on the next one.</p></div>
+          <div class="card compact glow" data-at="2" data-morph="c2"><span class="tag mint">Our rule</span><h3>Score only on unseen people</h3><p>Split by person first, then cut windows. The test users are touched once, after the model is frozen.</p></div>
         </div>
       </div>`,
     enter(el) {
@@ -179,7 +179,7 @@
     }});
 
   // ============================================================== 3 · Data
-  register({chapter: "METHOD", steps: 2, auto: [14, 12],
+  register({chapter: "METHOD", steps: 2, auto: [14, 12], in: {type: "morph"},
     notes: [
       "We used three public datasets, one per question: UCI gestures with 36 people and 8 channels, putEMG-Force with 44 people and synchronized finger-force sensors, and a Zenodo fatigue dataset with 13 people who rated their own tiredness.",
       "And to see whether this survives outside public data, we built a two-channel device. Going from eight channels to two is the big jump, so we return to it at the end."],
@@ -188,9 +188,9 @@
         ${[["UCI EMG for Gestures", 36, "people", "8 channels · 6 gestures", "Which gesture?", "sky"],
            ["putEMG-Force", 44, "people", "24 channels · 10 force sensors", "How much force?", "amber"],
            ["Zenodo fatigue v2", 13, "people", "4 muscles · self-rated 0 / 1 / 2", "How tired?", "lav"]].map((c, i) => `
-          <div class="card" data-at="0" style="--d:${i * .18}s;min-height:400px"><span class="tag">${c[4]}</span><h3>${c[0]}</h3>
+          <div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .18}s;min-height:400px"><span class="tag">${c[4]}</span><h3>${c[0]}</h3>
             <div class="big ${c[5]}"><span class="num tickme" data-to="${c[1]}" data-digits="0"></span><small style="font-size:22px;color:#a4b0c1"> ${c[2]}</small></div><p>${c[3]}</p></div>`).join("")}
-        <div class="card glow" data-at="1" style="min-height:400px"><span class="tag mint">Can it leave the lab?</span><h3>Our two-channel device</h3>
+        <div class="card glow" data-at="1" data-morph="c3" style="min-height:400px"><span class="tag mint">Can it leave the lab?</span><h3>Our two-channel device</h3>
           <div class="big mint"><span class="num tickme" data-to="2" data-digits="0"></span><small style="font-size:22px;color:#a4b0c1"> channels</small></div><p>ESP32-S3 + ADS1292R · 2000 Hz · 24-bit · one group member recorded</p></div>
       </div>
       <p class="lede" data-at="1" style="margin-top:44px;--d:.4s">Same recipe everywhere: <b class="mint">split by person → window → RMS · MAV · WL → compare models → test once against a baseline.</b></p>`,
@@ -200,13 +200,13 @@
   const flowNodes = [["01", "Raw records", "check people, channels, timing"], ["02", "Split by person", "train / validation / test"],
     ["03", "Windows", "inside one recording only"], ["04", "Features", "RMS · MAV · WL per channel"], ["05", "Candidates", "choose on validation users"],
     ["06", "Test once", "against a simple baseline"], ["07", "Ship", "model card · Docker · web"]];
-  register({chapter: "METHOD", steps: 3, auto: [12, 16, 14],
+  register({chapter: "METHOD", steps: 3, auto: [12, 16, 14], in: {type: "morph"},
     notes: [
       "This is the pipeline shared by every task. Seven stages, from raw records to a shipped model.",
       "The most important stage is the second one: we split by person before cutting windows. Here are the 36 UCI users falling into train, validation and test. No test person ever leaks into training.",
       "Then features, model selection on validation users only, one look at the test set against a baseline, and finally a model card with a SHA-256 checksum, a Docker image and the web lab. 163 automated tests keep it reproducible."],
     html: `<p class="eyebrow">Pipeline</p><h1 class="title">One pipeline, <em>no leakage</em></h1>
-      <div class="flow">${flowNodes.map((n, i) => `${i ? '<div class="arrow">→</div>' : ""}<div class="node" data-n="${i}"><small>${n[0]}</small><b>${n[1]}</b><span>${n[2]}</span></div>`).join("")}</div>
+      <div class="flow">${flowNodes.map((n, i) => `${i ? '<div class="arrow">→</div>' : ""}<div class="node" data-n="${i}"${i < 4 ? ` data-morph="c${i}"` : ""}><small>${n[0]}</small><b>${n[1]}</b><span>${n[2]}</span></div>`).join("")}</div>
       <div class="pool" data-at="1"></div>
       <div style="display:flex;gap:14px;margin-top:62px" data-at="2"><span class="pill"><b>163</b> automated tests</span><span class="pill"><b>4</b> Docker inference images</span><span class="pill">random seed <b>42</b></span><span class="pill">model card + <b>SHA-256</b></span></div>`,
     setup(el) {
@@ -243,13 +243,13 @@
     }});
 
   // ============================================================== 5 · Gesture replay
-  register({chapter: "GESTURE", steps: 2, auto: [16, 14],
+  register({chapter: "GESTURE", steps: 2, auto: [16, 14], in: {type: "dive", from: '.node[data-n="3"]'},
     notes: [
       "Now gestures. This is a real held-out user, number 09, recorded with eight channels. The model sees one 200-sample window at a time, shown by the box. Watch the probabilities on the right: rest, then a fist.",
       "Under the hood each window becomes 24 numbers, RMS, MAV and waveform length per channel, which go into a random forest that outputs six probabilities. Simple, fast, and well under a millisecond per window."],
     html: `<p class="eyebrow">Task C · gestures · held-out user 09</p><h1 class="title">The model reads <em>one window at a time</em></h1>
       <div class="replay">
-        <div class="card" style="padding:22px"><span class="tag">8-channel forearm EMG · live replay</span><canvas id="gWave" width="1060" height="640"></canvas></div>
+        <div class="card" data-morph="main" style="padding:22px"><span class="tag">8-channel forearm EMG · live replay</span><canvas id="gWave" width="1060" height="640"></canvas></div>
         <div class="card"><span class="tag">Random forest · 6 class probabilities</span>
           <div class="probs">${GESTURES.map((g, i) => `<div class="prob" data-i="${i}"><span>${g}</span><i style="--c:${GCOL[i]}"></i><output>0%</output></div>`).join("")}</div>
           <div class="verdict"><div><small>TRUE</small><b id="gTrue">—</b></div><div><small>PREDICTED</small><b id="gPred" class="mint">—</b></div></div>
@@ -292,14 +292,14 @@
     }});
 
   // ============================================================== 6 · Gesture model search
-  register({chapter: "GESTURE", steps: 3, auto: [15, 12, 15],
+  register({chapter: "GESTURE", steps: 3, auto: [15, 12, 15], in: {type: "morph"},
     notes: [
       "We compared twelve candidates on the seven validation users: logistic regression, k-nearest neighbours and random forests, each with two feature sets. Every dot is one candidate; the step line is the best so far. They all land between 0.78 and 0.83, so the choice of classifier matters little.",
       "The selected random forest reaches a macro-F1 of 0.773 on seven unseen test users, against 0.049 for always guessing the majority class.",
       "But averages hide people. Per user, the forest always beats the baseline, yet scores range widely from user to user. The hard part is the person, not the model."],
     html: `<p class="eyebrow">Task C · gestures · model selection</p><h1 class="title">Model choice matters less <em>than the person</em></h1>
       <div class="grid" style="grid-template-columns:1.05fr 1fr;margin-top:26px;align-items:start">
-        <div class="card" data-at="0"><span class="tag">12 candidates · validation macro-F1</span><div id="cand"></div>
+        <div class="card" data-at="0" data-morph="main"><span class="tag">12 candidates · validation macro-F1</span><div id="cand"></div>
           <div class="legend" style="margin-top:6px"><span><i style="background:#d5c8fc"></i>Logistic regression</span><span><i style="background:#ffcf7a"></i>kNN</span><span><i style="background:#ff8f9b"></i>Random forest</span></div></div>
         <div class="grid" style="gap:22px">
           <div class="card" data-at="1"><span class="tag">7 unseen test users · macro-F1</span><div id="held"></div></div>
@@ -328,7 +328,7 @@
     show(el, k) { runTicks($("#held", el), k >= 1); }});
 
   // ============================================================== 7 · Gesture errors, rejection, channels
-  register({chapter: "GESTURE", steps: 3, auto: [14, 14, 14],
+  register({chapter: "GESTURE", steps: 3, auto: [14, 14, 14], in: {type: "pan"},
     notes: [
       "Where does it fail? Rest is perfect. Most errors sit in pairs of gestures that share forearm muscles, for example radial deviation read as wrist extension, 89 times.",
       "A wrong command is worse than no command, so we let the model say 'unknown' when its top probability is below 0.75, a threshold chosen on validation users. Accepted windows are now right 93.6% of the time, at the cost of answering only 59% of real gestures.",
@@ -354,7 +354,7 @@
     }});
 
   // ============================================================== 8 · Force
-  register({chapter: "FORCE", steps: 3, auto: [15, 15, 13],
+  register({chapter: "FORCE", steps: 3, auto: [15, 15, 13], in: {type: "wipe"},
     notes: [
       "Task D: estimate finger force from 24 channels of EMG. This is held-out user 46, sensor FORCE_7. Grey is the measured force, green our prediction, dashed is the training-mean baseline. The timing of each press is tracked, the peaks are underestimated.",
       "The single most effective change was calibration: each recording starts with four seconds of rest, and we express every feature relative to that rest. Validation error drops from 79.4 to 73.9, smoothing over five windows brings it to 71.7. On the test users: 73.2 against 83.5 for the baseline.",
@@ -387,7 +387,7 @@
     show(el, k) { runTicks($("#fcal", el), k >= 1); }});
 
   // ============================================================== 9 · Fatigue
-  register({chapter: "FATIGUE", steps: 2, auto: [15, 16],
+  register({chapter: "FATIGUE", steps: 2, auto: [15, 16], in: {type: "wipe"},
     notes: [
       "Task E: can EMG predict how tired someone says they feel? Self-ratings only ever go up: not tired, transition, tired. Here is user 10, trial 11: top row is the self-rating, then our four-channel EMG model, then a model that only knows how many seconds have passed.",
       "After a second design with temporal smoothing and a monotone output, EMG reaches 0.496 macro-F1 in four-fold cross-validation over all 13 people. But elapsed time alone gets 0.526. We report this honestly: with this protocol, the muscle signal has not yet beaten the clock. Choosing the right baseline mattered as much as choosing the model."],
@@ -420,13 +420,13 @@
     show(el, k) { runTicks($("#fbars", el), k >= 1); }});
 
   // ============================================================== 10 · Device
-  register({chapter: "DEVICE", steps: 2, auto: [16, 15],
+  register({chapter: "DEVICE", steps: 2, auto: [16, 15], in: {type: "iris", focus: ".video-wrap"},
     notes: [
       "Can this leave the lab? We built our own device: an ESP32-S3 board with a two-channel ADS1292R front end at 2000 samples per second. Here it is live: when the wrist extends or the hand makes a fist, both channels burst on the laptop.",
       "Where to put only two electrodes? We searched all 28 pairs on the UCI data: palmar flexors plus dorsal-radial extensors is best at 89.8%, the worst pair only 77%. The desktop app then guides a recording: placement checklist, signal check, five rounds of four gestures with audio cues, labels written automatically."],
     html: `<p class="eyebrow">Task G · our own hardware</p><h1 class="title">We built a <em>two-channel</em> EMG device</h1>
       <div class="grid" style="grid-template-columns:1.15fr 1fr;margin-top:24px;gap:26px">
-        <div class="video-wrap" data-at="0" style="height:700px"><video class="vid" data-v="0" muted loop playsinline preload="auto" src="assets/present/demo-fist.mp4"></video><video class="vid" data-v="1" muted loop playsinline preload="auto" src="assets/present/demo-extension.mp4" style="position:absolute;inset:0;opacity:0"></video><span class="rec">LIVE DEMO</span><span class="caption">Fist · both channels burst on the laptop</span></div>
+        <div class="video-wrap" data-at="0" data-morph="main" style="height:700px"><video class="vid" data-v="0" muted loop playsinline preload="auto" src="assets/present/demo-fist.mp4"></video><video class="vid" data-v="1" muted loop playsinline preload="auto" src="assets/present/demo-extension.mp4" style="position:absolute;inset:0;opacity:0"></video><span class="rec">LIVE DEMO</span><span class="caption">Fist · both channels burst on the laptop</span></div>
         <div class="grid" style="gap:18px;align-content:start">
           <div class="card" data-at="0" style="--d:.3s"><span class="tag">Hardware</span>
             <div class="mini-flow in" style="margin-top:4px">${["2 forearm electrodes", "ADS1292R · 24-bit", "ESP32-S3 · dual core", "USB + CRC", "PySide6 app"].map(t => `<span>${t}</span>`).join("")}</div>
@@ -461,14 +461,14 @@
     }});
 
   // ============================================================== 11 · Device result
-  register({chapter: "DEVICE", steps: 3, auto: [14, 15, 13],
+  register({chapter: "DEVICE", steps: 3, auto: [14, 15, 13], in: {type: "morph"},
     notes: [
       "One group member, left forearm, dry electrodes, five rounds. Leave-one-round-out accuracy: 85.8% on four gestures. Rest and extension are nearly perfect, wrist flexion is the weak one.",
       "Why? The palmar channel had a resting noise of 58.7 microvolts, eighteen times the dorsal channel, plus heartbeat spikes at about 76 beats per minute: a sign of poor dry-electrode contact. Using only the dorsal channel even scores slightly higher, 86.9%.",
       "So on our device the bottleneck is the electrode, not the model. A more complex classifier did not help; better contact, gel electrodes and fixed cables will."],
     html: `<p class="eyebrow">Task G · first real recording · one group member</p><h1 class="title"><span class="num mint" id="s01acc">85.8%</span> on four gestures, <em>dry electrodes</em></h1>
       <div class="grid" style="grid-template-columns:760px 1fr;margin-top:24px;gap:26px;align-items:start">
-        <div class="card" data-at="0"><span class="tag">Leave-one-round-out · 734 windows</span><div id="s01conf"></div></div>
+        <div class="card" data-at="0" data-morph="main"><span class="tag">Leave-one-round-out · 734 windows</span><div id="s01conf"></div></div>
         <div class="grid" style="gap:20px">
           <div class="card compact" data-at="1"><span class="tag">Resting noise · µV (log scale)</span><div id="noise"></div>
             <p style="margin-top:6px">Palmar channel: <b class="rose">18× noisier</b> + ECG spikes at ~76 bpm → flexion recall only 59%.</p></div>
@@ -491,7 +491,7 @@
   // ============================================================== 12 · Calibration for a new user
   const STRAT = [["A", "Others' model, no calibration", 78.4, 56.0], ["B", "+ rest normalisation", 73.2, 54.7], ["C", "Others + own round", 86.1, 75.0],
     ["D", "Own round only (12 s)", 89.8, 91.6], ["E", "Shared covariance + own means", 90.6, 89.5]];
-  register({chapter: "DEVICE", steps: 2, auto: [16, 16],
+  register({chapter: "DEVICE", steps: 2, auto: [16, 16], in: {type: "pan"},
     notes: [
       "With one volunteer we cannot measure the device on new people directly. So we used the 35 real UCI users at exactly our two electrode positions. A model trained on everyone else gets 78.4% on a new person. If the new user records one round, about 12 seconds of gestures, accuracy jumps to about 90%.",
       "We also generated nine simulated users from our own recording, clearly marked as simulated and only used to test the pipeline. They tell the same story, even more strongly. Recommendation: with two channels, always calibrate on the new user first."],
@@ -518,7 +518,7 @@
     }});
 
   // ============================================================== 13 · From experiment to product
-  register({chapter: "SHIP", steps: 2, auto: [15, 15],
+  register({chapter: "SHIP", steps: 2, auto: [15, 15], in: {type: "wipe"},
     notes: [
       "This is a production-ready ML course, so every model ships. Each saved model has a model card with its hyper-parameters, training users and a SHA-256 checksum; loading refuses a file whose checksum or library version does not match. Four Docker images run batch prediction with input validation, the web lab replays real test users, and 163 automated tests plus pinned dependencies and seed 42 make every number reproducible.",
       "If deployed, we would monitor four things: latency, about half a millisecond per window for the force model; drift, where the rest segment of every new recording is compared with 50 training recordings and six channels beyond three standard deviations raise an alert; the share of 'unknown' gesture answers per user; and on our device, lead-off, bad frames, link CRC errors and the resting noise of each channel."],
@@ -528,9 +528,9 @@
            ["Docker batch inference", "4 images: gestures, force, two-day change, fatigue. Input validation, per-window CSV, summary.json.", "sky"],
            ["Interactive web lab", "Replays real test users; training and development views; this presentation runs on the same data.", "lav"],
            ["Reproducible", "163 automated tests · pinned dependencies · seed 42 · one command per figure.", "amber"]].map((c, i) => `
-          <div class="card" data-at="0" style="--d:${i * .18}s;min-height:300px"><span class="tag ${c[2]}">0${i + 1}</span><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join("")}
+          <div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .18}s;min-height:300px"><span class="tag ${c[2]}">0${i + 1}</span><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join("")}
       </div>
-      <div class="card glow" data-at="1" style="margin-top:28px"><span class="tag mint">If deployed, monitor</span>
+      <div class="card glow" data-at="1" data-morph="c4" style="margin-top:28px"><span class="tag mint">If deployed, monitor</span>
         <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:22px;margin-top:8px">
           ${[["Latency", "≈ 0.5 ms", "per window (force model)"], ["Input drift", "≥ 6 ch > 3 SD", "rest segment vs 50 training recordings"],
              ["Gesture 'unknown' rate", "per user", "rising rate = user far from training data"], ["Device health", "lead-off · CRC", "bad frames · resting noise per channel"]].map((m, i) => `
@@ -544,18 +544,18 @@
     ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 users lifts gesture F1 0.56 → 0.79", "done"],
     ["O5", "Deliver a reproducible, deployable pipeline", "163 tests · 4 Docker images · model cards · web lab", "done"],
     ["O6", "Validate on our own two-channel device", "85.8% for one volunteer; cross-user evidence from UCI and simulation", "partial"]];
-  register({chapter: "WRAP-UP", steps: 1, auto: [16],
+  register({chapter: "WRAP-UP", steps: 1, auto: [16], in: {type: "morph"},
     notes: ["Against the objectives we set in the proposal: four are fully met, two partially. Fatigue does not beat the time baseline, and the device has one real volunteer so far; both are stated as limits rather than hidden."],
     html: `<p class="eyebrow">Did we deliver?</p><h1 class="title">Objectives: <em>4 met</em>, 2 partial</h1>
       <div class="grid" style="gap:14px;margin-top:30px">
-        ${OBJ.map((o, i) => `<div class="card" data-at="0" style="--d:${i * .22}s;padding:22px 30px;display:grid;grid-template-columns:80px 1fr 1.3fr 150px;gap:24px;align-items:center">
+        ${OBJ.map((o, i) => `<div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .22}s;padding:22px 30px;display:grid;grid-template-columns:80px 1fr 1.3fr 150px;gap:24px;align-items:center">
           <span style="font:700 30px Georgia" class="${o[3] === "done" ? "mint" : "amber"}">${o[0]}</span>
           <b style="font-size:25px">${o[1]}</b><span style="font-size:21px;color:#c3cbd7">${o[2]}</span>
           <span class="pill" style="justify-content:center;${o[3] === "done" ? "color:#d7f8ca;border-color:#5e8a55" : "color:#ffe3b0;border-color:#a8854a"}">${o[3] === "done" ? "✓ met" : "◐ partial"}</span></div>`).join("")}
       </div>`});
 
   // ============================================================== 15 · Takeaways
-  register({chapter: "WRAP-UP", steps: 3, auto: [12, 12, 12],
+  register({chapter: "WRAP-UP", steps: 3, auto: [12, 12, 12], in: {type: "glide"},
     notes: [
       "Three lessons. First, the bottleneck is people, not models: classifiers differ by 0.02, users by tens of points.",
       "Second, calibration is cheap and effective: four seconds of rest for force, twelve seconds of gestures for a two-channel device.",
@@ -568,7 +568,7 @@
       </div>`});
 
   // ============================================================== 16 · Recommendations & limits
-  register({chapter: "WRAP-UP", steps: 2, auto: [14, 13],
+  register({chapter: "WRAP-UP", steps: 2, auto: [14, 13], in: {type: "pan"},
     notes: [
       "Recommendations: calibrate every session, pair the gesture interface with rejection, treat force as a coarse indicator, and do not ship a fatigue feature until it beats the clock.",
       "Limits: small test groups, healthy adults only, offline evaluation, and one volunteer on our device. Next we want ten new volunteers with gel electrodes, recorded on two different days."],
@@ -581,7 +581,7 @@
       </div>`});
 
   // ============================================================== 17 · Thanks
-  register({chapter: "WRAP-UP", steps: 1, auto: [12],
+  register({chapter: "WRAP-UP", steps: 1, auto: [12], in: {type: "pullback"},
     notes: ["Everything is reproducible from our public repository: code, 163 tests, Docker images, the interactive web lab and pretrained models. Thank you, we are happy to take questions."],
     html: `<canvas id="titleWave" width="1920" height="300"></canvas>
       <div style="margin-top:110px">
