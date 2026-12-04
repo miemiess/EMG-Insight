@@ -1,9 +1,9 @@
 "use strict";
-// EMGInsight presentation deck (English, ~10 minutes, 35 key presses).
+// EMGInsight presentation deck (English, ~10 minutes, 38 key presses).
 // All numbers come from results/ (via the data snapshots in data/) or from the final report.
 (() => {
   const {register, h} = window.Present;
-  const {svg, scale, path, drawPath, tick, loop, $, $$} = h;
+  const {svg, scale, path, drawPath, tick, untick, loop, $, $$} = h;
   const T = window.trainingData || {};
   const F = window.forceData || null;
   const FF = window.fullFatigue || null;
@@ -41,7 +41,7 @@
   function runTicks(root, on) {
     for (const t of $$(".tickme", root)) {
       if (on) tick(t, Number(t.dataset.to), {digits: Number(t.dataset.digits), suffix: t.dataset.suffix});
-      else t.textContent = "";
+      else untick(t);
     }
   }
   // dumbbell: baseline dot fixed, model dot slides from the baseline to its value
@@ -166,9 +166,11 @@
       </div>`,
     enter(el) {
       if (!S) return;
-      const cvs = $$(".cmp", el), clips = [S.clips[2], S.clips[1]];
+      const cvs = $$(".cmp", el), clips = [S.clips[2], S.clips[1]], t0 = performance.now();
       return loop(now => {
-        const k = h.STILL ? 1 : Math.min(1, ((now / 1000) % 6) / 4);
+        const k = h.STILL ? 1 : Math.max(0, Math.min(1, (now - t0 - 500) / 3500));
+        if (k >= 1 && cvs[0]._done) return;
+        cvs[0]._done = k >= 1;
         cvs.forEach((cv, i) => {
           const [a, b] = segment(clips[i], 2);
           drawEMG(cv.getContext("2d"), clips[i], a, b, {w: 420, h: 500, upto: k, colors: i ? ["#d5c8fc"] : ["#8fd3ff"]});
@@ -258,9 +260,11 @@
       if (!S) return;
       const clip = S.clips[2], cv = $("#gWave", el), ctx = cv.getContext("2d"), W = 1060, H = 640;
       const t0 = clip.t[0], t1 = clip.t.at(-1), N = clip.t.length;
-      const probs = $$(".prob", el);
+      const probs = $$(".prob", el), start = performance.now();
       return loop(now => {
-        const k = h.STILL ? .74 : ((now / 1000) % 11) / 10, tt = t0 + Math.min(1, k) * (t1 - t0);
+        const cyc = ((now - start) / 1000) % 12;
+        const k = h.STILL ? .74 : cyc / 10, tt = t0 + Math.min(1, k) * (t1 - t0);
+        cv.style.opacity = h.STILL || cyc < 11.3 ? 1 : Math.max(0, 1 - (cyc - 11.3) / .6);
         const idx = Math.min(N - 1, Math.floor(Math.min(1, k) * N));
         drawEMG(ctx, clip, 0, N, {w: W, h: H - 40, upto: Math.min(1, k), colors: ["#8fd3ff", "#b3f690"]});
         // truth band
@@ -345,7 +349,7 @@
       hbars($("#chan", el), [["1 channel", .4458], ["2 channels", .5473], ["4 channels", .7129], ["8 channels", .7703]].map(([l, v], i) => ({label: l, value: v, color: i === 1 ? "#ffcf7a" : "#b3f690"})), {w: 560, label: 140, max: 1, row: 70});
     },
     show(el, k) {
-      if (k >= 1) { tick($("#acc1", el), 93.6, {suffix: "%"}); tick($("#cov", el), 59.0, {suffix: "%"}); } else { $("#acc1", el).textContent = ""; $("#cov", el).textContent = ""; }
+      if (k >= 1) { tick($("#acc1", el), 93.6, {suffix: "%"}); tick($("#cov", el), 59.0, {suffix: "%"}); } else { untick($("#acc1", el)); untick($("#cov", el)); }
       runTicks($("#chan", el), k >= 2);
     }});
 
@@ -422,7 +426,7 @@
       "Where to put only two electrodes? We searched all 28 pairs on the UCI data: palmar flexors plus dorsal-radial extensors is best at 89.8%, the worst pair only 77%. The desktop app then guides a recording: placement checklist, signal check, five rounds of four gestures with audio cues, labels written automatically."],
     html: `<p class="eyebrow">Task G · our own hardware</p><h1 class="title">We built a <em>two-channel</em> EMG device</h1>
       <div class="grid" style="grid-template-columns:1.15fr 1fr;margin-top:24px;gap:26px">
-        <div class="video-wrap" data-at="0" style="height:700px"><video id="vid" muted loop playsinline preload="auto" src="assets/present/demo-fist.mp4"></video><span class="rec">LIVE DEMO</span><span class="caption">Fist · both channels burst on the laptop</span></div>
+        <div class="video-wrap" data-at="0" style="height:700px"><video class="vid" data-v="0" muted loop playsinline preload="auto" src="assets/present/demo-fist.mp4"></video><video class="vid" data-v="1" muted loop playsinline preload="auto" src="assets/present/demo-extension.mp4" style="position:absolute;inset:0;opacity:0"></video><span class="rec">LIVE DEMO</span><span class="caption">Fist · both channels burst on the laptop</span></div>
         <div class="grid" style="gap:18px;align-content:start">
           <div class="card" data-at="0" style="--d:.3s"><span class="tag">Hardware</span>
             <div class="mini-flow in" style="margin-top:4px">${["2 forearm electrodes", "ADS1292R · 24-bit", "ESP32-S3 · dual core", "USB + CRC", "PySide6 app"].map(t => `<span>${t}</span>`).join("")}</div>
@@ -438,11 +442,21 @@
         {label: "Adjacent 0° + 45°", value: 86.5, color: "#ffcf7a", digits: 1, suffix: "%"},
         {label: "Worst pair", value: 77.2, color: "#ff8f9b", digits: 1, suffix: "%"}], {w: 760, row: 52, label: 230, max: 100});
     },
-    enter(el) { const v = $("#vid", el); v.currentTime = 0; v.play().catch(() => {}); return () => v.pause(); },
+    enter(el) {
+      const vids = $$(".vid", el);
+      vids.forEach(v => { v.currentTime = 0; v.style.transition = "opacity .9s ease"; });
+      vids[0].play().catch(() => {});
+      return () => vids.forEach(v => v.pause());
+    },
     show(el, k) {
       runTicks($("#pairs", el), k >= 1);
-      const v = $("#vid", el), src = k >= 1 ? "assets/present/demo-extension.mp4" : "assets/present/demo-fist.mp4";
-      if (!v.src.endsWith(src)) { v.src = src; v.play().catch(() => {}); }
+      const vids = $$(".vid", el), on = k >= 1 ? 1 : 0;
+      vids.forEach((v, i) => {
+        if (i === 1) v.style.opacity = on ? 1 : 0;
+        clearTimeout(v._pause);
+        if (i === on && k >= 0) { if (v.paused) { v.currentTime = 0; v.play().catch(() => {}); } }
+        else v._pause = setTimeout(() => v.pause(), 950);   // after the cross-fade
+      });
       $(".caption", el).textContent = k >= 1 ? "Wrist extension · dorsal channel lights up" : "Fist · both channels burst on the laptop";
     }});
 
@@ -472,7 +486,7 @@
       });
       hbars($("#chonly", el), [{label: "Both channels", value: 85.8, color: "#8fd3ff", digits: 1, suffix: "%"}, {label: "Dorsal CH2 only", value: 86.9, color: "#b3f690", digits: 1, suffix: "%"}, {label: "Palmar CH1 only", value: 62.5, color: "#ff8f9b", digits: 1, suffix: "%"}], {w: 900, row: 50, label: 240, max: 100});
     },
-    show(el, k) { if (k >= 0) tick($("#s01acc", el), 85.8, {suffix: "%"}); runTicks($("#chonly", el), k >= 1); }});
+    show(el, k) { if (k >= 0) tick($("#s01acc", el), 85.8, {suffix: "%"}); else untick($("#s01acc", el)); runTicks($("#chonly", el), k >= 1); }});
 
   // ============================================================== 12 · Calibration for a new user
   const STRAT = [["A", "Others' model, no calibration", 78.4, 56.0], ["B", "+ rest normalisation", 73.2, 54.7], ["C", "Others + own round", 86.1, 75.0],
@@ -503,7 +517,44 @@
       svg("text", {x: (ax + bx) / 2, y: y(106), "text-anchor": "middle", "font-size": 28, "font-weight": 700, fill: "#b3f690", class: "dot", style: {"--d": "2.6s"}, text: "+11.4 points with ~12 s of the new user's data"}, s);
     }});
 
-  // ============================================================== 13 · Takeaways
+  // ============================================================== 13 · From experiment to product
+  register({chapter: "SHIP", steps: 2, auto: [15, 15],
+    notes: [
+      "This is a production-ready ML course, so every model ships. Each saved model has a model card with its hyper-parameters, training users and a SHA-256 checksum; loading refuses a file whose checksum or library version does not match. Four Docker images run batch prediction with input validation, the web lab replays real test users, and 163 automated tests plus pinned dependencies and seed 42 make every number reproducible.",
+      "If deployed, we would monitor four things: latency, about half a millisecond per window for the force model; drift, where the rest segment of every new recording is compared with 50 training recordings and six channels beyond three standard deviations raise an alert; the share of 'unknown' gesture answers per user; and on our device, lead-off, bad frames, link CRC errors and the resting noise of each channel."],
+    html: `<p class="eyebrow">Production ready</p><h1 class="title">From experiment <em>to product</em></h1>
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:34px">
+        ${[["Model card", "SHA-256 · hyper-parameters · training users. Loading refuses a mismatched file or library version.", "mint"],
+           ["Docker batch inference", "4 images: gestures, force, two-day change, fatigue. Input validation, per-window CSV, summary.json.", "sky"],
+           ["Interactive web lab", "Replays real test users; training and development views; this presentation runs on the same data.", "lav"],
+           ["Reproducible", "163 automated tests · pinned dependencies · seed 42 · one command per figure.", "amber"]].map((c, i) => `
+          <div class="card" data-at="0" style="--d:${i * .18}s;min-height:300px"><span class="tag ${c[2]}">0${i + 1}</span><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join("")}
+      </div>
+      <div class="card glow" data-at="1" style="margin-top:28px"><span class="tag mint">If deployed, monitor</span>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:22px;margin-top:8px">
+          ${[["Latency", "≈ 0.5 ms", "per window (force model)"], ["Input drift", "≥ 6 ch > 3 SD", "rest segment vs 50 training recordings"],
+             ["Gesture 'unknown' rate", "per user", "rising rate = user far from training data"], ["Device health", "lead-off · CRC", "bad frames · resting noise per channel"]].map((m, i) => `
+            <div data-at="1" style="--d:${.2 + i * .15}s"><p class="kicker">${m[0]}</p><div style="font-size:40px;font-weight:700;letter-spacing:-.03em;margin:6px 0" class="mint">${m[1]}</div><p style="font-size:20px">${m[2]}</p></div>`).join("")}
+        </div></div>`});
+
+  // ============================================================== 14 · Objectives
+  const OBJ = [["O1", "Recognise 6 gestures on unseen users", "macro-F1 0.773 vs 0.049 majority", "done"],
+    ["O2", "Estimate finger force on unseen users", "beats the mean baseline for 9 / 9 users; 3-level and two-day change also beat baselines", "done"],
+    ["O3", "Predict self-rated fatigue", "beats majority class (0.496 vs 0.215) but not elapsed time (0.526)", "partial"],
+    ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 users lifts gesture F1 0.56 → 0.79", "done"],
+    ["O5", "Deliver a reproducible, deployable pipeline", "163 tests · 4 Docker images · model cards · web lab", "done"],
+    ["O6", "Validate on our own two-channel device", "85.8% for one volunteer; cross-user evidence from UCI and simulation", "partial"]];
+  register({chapter: "WRAP-UP", steps: 1, auto: [16],
+    notes: ["Against the objectives we set in the proposal: four are fully met, two partially. Fatigue does not beat the time baseline, and the device has one real volunteer so far; both are stated as limits rather than hidden."],
+    html: `<p class="eyebrow">Did we deliver?</p><h1 class="title">Objectives: <em>4 met</em>, 2 partial</h1>
+      <div class="grid" style="gap:14px;margin-top:30px">
+        ${OBJ.map((o, i) => `<div class="card" data-at="0" style="--d:${i * .22}s;padding:22px 30px;display:grid;grid-template-columns:80px 1fr 1.3fr 150px;gap:24px;align-items:center">
+          <span style="font:700 30px Georgia" class="${o[3] === "done" ? "mint" : "amber"}">${o[0]}</span>
+          <b style="font-size:25px">${o[1]}</b><span style="font-size:21px;color:#c3cbd7">${o[2]}</span>
+          <span class="pill" style="justify-content:center;${o[3] === "done" ? "color:#d7f8ca;border-color:#5e8a55" : "color:#ffe3b0;border-color:#a8854a"}">${o[3] === "done" ? "✓ met" : "◐ partial"}</span></div>`).join("")}
+      </div>`});
+
+  // ============================================================== 15 · Takeaways
   register({chapter: "WRAP-UP", steps: 3, auto: [12, 12, 12],
     notes: [
       "Three lessons. First, the bottleneck is people, not models: classifiers differ by 0.02, users by tens of points.",
@@ -516,7 +567,7 @@
         <div class="point" data-at="2"><span class="n">3</span><div><h3>Pick the right baseline</h3><p>Against "majority class" fatigue looked solved; against "elapsed time" it is not. We report the negative result.</p></div></div>
       </div>`});
 
-  // ============================================================== 14 · Recommendations & limits
+  // ============================================================== 16 · Recommendations & limits
   register({chapter: "WRAP-UP", steps: 2, auto: [14, 13],
     notes: [
       "Recommendations: calibrate every session, pair the gesture interface with rejection, treat force as a coarse indicator, and do not ship a fatigue feature until it beats the clock.",
@@ -529,7 +580,7 @@
           <div class="list" style="margin-top:16px">${["Test groups of 7–13 people; healthy adults only", "Offline evaluation; no clinical claims", "Device: one volunteer, dry electrodes", "Next: 10+ new volunteers, gel electrodes, two sessions on different days"].map(t => `<p style="font-size:22px;margin:0">→ ${t}</p>`).join("")}</div></div>
       </div>`});
 
-  // ============================================================== 15 · Thanks
+  // ============================================================== 17 · Thanks
   register({chapter: "WRAP-UP", steps: 1, auto: [12],
     notes: ["Everything is reproducible from our public repository: code, 163 tests, Docker images, the interactive web lab and pretrained models. Thank you, we are happy to take questions."],
     html: `<canvas id="titleWave" width="1920" height="300"></canvas>

@@ -58,7 +58,7 @@ h1.title span{color:#8f9cb0}
 .num{font-variant-numeric:tabular-nums}
 
 /* svg charts */
-svg text{font-family:"Segoe UI",sans-serif;fill:#c8d0dc}
+svg text{font-family:"Segoe UI",sans-serif}svg text:not([fill]){fill:#c8d0dc}
 svg .axis{stroke:#3b4352;stroke-width:1.5}
 svg .gridline{stroke:#ffffff10}
 svg .tick{font:14px Consolas,monospace;fill:#8792a3}
@@ -181,3 +181,52 @@ h1.title{font-size:78px}
 .card.compact{padding:24px 28px}.card.compact h3{font-size:28px}.card.compact p{font-size:21px}
 .points.roomy{gap:30px;margin-top:48px}.points.roomy .point{padding:40px 44px}.points.roomy h3{font-size:42px}.points.roomy p{font-size:28px}
 .list p{font-size:28px!important;line-height:1.45;margin:0 0 18px!important}
+
+h1.title span.mint{color:var(--mint)}
+
+/* ---- seamless scene transitions: no full-screen blur, direction-aware glide, cross-fade ---- */
+#stage{background:var(--bg)}
+#ambient{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#ambient i{position:absolute;left:0;top:0;width:1500px;height:1100px;border-radius:50%;transition:transform 2.8s cubic-bezier(.45,.05,.25,1)}
+#ambient .a{background:radial-gradient(closest-side,#1d3b31d0,#1d3b3100);transform:translate(var(--ax,1250px),var(--ay,-380px))}
+#ambient .b{background:radial-gradient(closest-side,#2a2246d0,#2a224600);transform:translate(var(--bx,-520px),var(--by,520px))}
+.scene{filter:none;transform:translate3d(0,34px,0) scale(.994);will-change:opacity,transform;
+  transition:opacity .55s cubic-bezier(.4,0,.2,1),transform .85s var(--ease),visibility 0s .85s}
+.scene.past{transform:translate3d(0,-34px,0) scale(.994)}
+.scene.active{filter:none;transform:none;transition:opacity .7s cubic-bezier(.2,.7,.2,1) .08s,transform .95s var(--ease) .04s,visibility 0s}
+.scene .eyebrow,.scene h1.title{transition:opacity .7s var(--ease),transform .9s var(--ease)}
+.scene:not(.active) h1.title{transform:translateX(-18px);opacity:.0}
+.scene.active h1.title{transition-delay:.1s}
+
+/* ---- console ---- */
+#console{position:fixed;left:0;top:0;bottom:0;width:440px;z-index:40;background:#0a0d13f4;border-right:1px solid #2c3442;color:#d6dde7;
+  font:13px/1.55 Consolas,"Cascadia Mono",monospace;display:flex;flex-direction:column;transform:translateX(-102%);transition:transform .35s cubic-bezier(.2,.8,.2,1);box-shadow:20px 0 60px #0008}
+#console.on{transform:none}
+#console header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #222a36}
+#console header b{color:var(--mint);letter-spacing:.12em}
+#console .k{color:#6f7b8d}
+#console section{padding:10px 16px;border-bottom:1px solid #1b2230}
+#console .pos small{color:#a4b0c1;font-family:"Segoe UI",sans-serif;font-size:13px}
+#console #cTime{color:#a4b0c1;margin-top:4px}
+#console .ctl{display:flex;flex-wrap:wrap;gap:6px}
+#console button{font:13px Consolas,monospace;color:#dfe6ef;background:#1a212d;border:1px solid #2f3846;border-radius:7px;padding:5px 9px;cursor:pointer}
+#console button:hover{background:#263042;border-color:#4b5a70}
+#console .jump{display:flex;gap:6px}
+#console input{flex:1;font:13px Consolas,monospace;color:#fff;background:#121822;border:1px solid #2f3846;border-radius:7px;padding:6px 9px;outline:none}
+#console input:focus{border-color:#6b9a62}
+#cList{flex:1;overflow:auto;padding:6px 10px!important}
+#cList .row{padding:7px 8px;border-radius:9px;margin-bottom:2px}
+#cList .row.cur{background:#16241c;outline:1px solid #3e5b3a}
+#cList .t{cursor:pointer;font-family:"Segoe UI",sans-serif;font-size:13px;color:#cfd6e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cList .t span{color:#6f7b8d;margin-right:6px;font-family:Consolas,monospace}
+#cList .t em{font-style:normal;color:#7f8ea3;font:11px Consolas,monospace;letter-spacing:.1em;margin-right:8px}
+#cList .t:hover{color:#fff}
+#cList .steps{display:flex;gap:4px;margin-top:5px;padding-left:24px}
+#cList .steps button{padding:1px 8px;font-size:12px}
+#cList .steps button.cur{background:var(--mint);color:#10131b;border-color:var(--mint)}
+#console .dbg h4{margin:0 0 6px;color:#7f8ea3;letter-spacing:.14em;font-size:11px}
+#console #cDbg{color:#a4b0c1;margin-bottom:8px;word-break:break-all}
+#console #cDbg b{color:#e6ebf2;font-weight:600}
+#console code{color:#d5c8fc}
+#console #cOut{margin-top:8px;color:#a4b0c1}
+.overflowing{outline:3px solid #ff5b6e!important;outline-offset:-1px}
