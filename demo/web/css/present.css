@@ -240,3 +240,38 @@ h1.title span.mint{color:var(--mint)}
 .wipe-band small{font:600 22px Consolas,monospace;letter-spacing:.3em;margin-bottom:12px;opacity:.7}
 .iris-ring{position:absolute;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #b3f690;box-shadow:0 0 40px #b3f69088,inset 0 0 40px #b3f69044}
 #console .lablink{font:13px Consolas,monospace;color:#b3f690;text-decoration:none;padding:5px 9px;border:1px solid #3e5b3a;border-radius:7px}
+
+/* ---- social-good line figures ---- */
+.card.social{display:flex;flex-direction:column}
+.card.social .fig{width:100%;height:auto;margin:6px 0 4px;overflow:visible}
+.fig line,.fig path,.fig circle,.fig rect{stroke-linecap:round;stroke-linejoin:round}
+.fig .ink{fill:none;stroke:#e6ebf2;stroke-width:4;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.3s var(--ease) calc(var(--d,0s) + .2s)}
+.fig [stroke-width="5"].ink{stroke-width:5}.fig [stroke-width="9"].ink{stroke-width:9}
+.fig .ink[stroke="#5b6577"]{stroke:#5b6577}.fig .ink[stroke="#d5c8fc"]{stroke:#d5c8fc}.fig .ink[stroke="#b3f690"]{stroke:#b3f690}.fig .ink[stroke="#ffcf7a"]{stroke:#ffcf7a}.fig .ink[stroke="#ff8f9b"]{stroke:#ff8f9b}
+.in .fig .ink{stroke-dashoffset:0}
+.fig .anim path,.fig .anim line{stroke-width:4}
+.fig .fig-note{font:15px Consolas,monospace;fill:#8792a3}
+.fig .anim,.fig .pulse,.fig .pulse-dot{transform-box:view-box;opacity:0;transition:opacity .6s 1.4s}
+.in .fig .anim,.in .fig .pulse,.in .fig .pulse-dot{opacity:1}
+.fig .grip{animation:fgrip 2.6s ease-in-out infinite}
+@keyframes fgrip{0%,15%{transform:rotate(-38deg)}45%,75%{transform:rotate(0)}100%{transform:rotate(-38deg)}}
+.fig .pulse{stroke-width:2.5;animation:fpulse 2.6s ease-in-out infinite}
+@keyframes fpulse{0%,10%{opacity:.15}35%,70%{opacity:1}100%{opacity:.15}}
+.fig .arcs path{stroke-width:3.5;animation:farc 1.8s ease-out infinite}
+@keyframes farc{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.fig .bulb{animation:fbulb 1.8s ease-in-out infinite;filter:drop-shadow(0 0 10px #ffcf7a)}
+@keyframes fbulb{0%,40%{opacity:.15}60%,95%{opacity:1}100%{opacity:.15}}
+.fig .pgrip{animation:fpgrip 2.8s ease-in-out infinite}
+@keyframes fpgrip{0%,15%{transform:rotate(-24deg)}45%,75%{transform:rotate(6deg)}100%{transform:rotate(-24deg)}}
+.fig .pulse-dot{animation:fdot 1.4s ease-in-out infinite}
+@keyframes fdot{0%,100%{opacity:.3}50%{opacity:1}}
+.fig .curl{animation:fcurl 2.4s ease-in-out infinite}
+@keyframes fcurl{0%,10%{transform:rotate(0)}50%,60%{transform:rotate(-78deg)}100%{transform:rotate(0)}}
+.fig .lift{animation:flift 2s ease-in-out infinite}
+@keyframes flift{0%,10%{transform:rotate(0)}50%,58%{transform:rotate(-82deg)}100%{transform:rotate(0)}}
+.fig .needle{animation:fneedle 6s ease-in-out infinite}
+@keyframes fneedle{0%{transform:rotate(-70deg)}80%{transform:rotate(62deg)}100%{transform:rotate(-70deg)}}
+.uses{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}
+.uses span{font:14px Consolas,monospace;padding:5px 10px;border-radius:8px;border:1px solid var(--line);color:var(--dim);transition:all .5s}
+.uses span.lit{color:#dff7d3;border-color:#6b9a62;background:#1c2a22}
+.still .fig .anim{animation-play-state:paused}

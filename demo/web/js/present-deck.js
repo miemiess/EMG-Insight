@@ -1,5 +1,5 @@
 "use strict";
-// EMGInsight presentation deck (English, ~10 minutes, 38 key presses).
+// EMGInsight presentation deck (English, ~10 minutes, 40 key presses).
 // All numbers come from results/ (via the data snapshots in data/) or from the final report.
 (() => {
   const {register, h} = window.Present;
@@ -177,6 +177,85 @@
         });
       });
     }});
+
+  // ============================================================== 3 · For social good (line figures)
+  const ink = (d, extra = "") => `pathLength="1" class="ink" ${extra}`;
+  const FIG = {
+    // 1 · grip assistance for muscle weakness: glove closes around a cup when the forearm EMG fires
+    grip: `
+      <line x1="150" y1="226" x2="150" y2="150" ${ink()} stroke="#5b6577"/><line x1="96" y1="176" x2="152" y2="176" ${ink()} stroke="#5b6577"/>
+      <circle cx="80" cy="58" r="17" ${ink()}/><line x1="80" y1="75" x2="84" y2="150" ${ink()}/>
+      <path d="M84 150 L126 150 L128 214" ${ink()}/><path d="M82 96 L128 122 L176 112" ${ink()}/>
+      <rect x="138" y="108" width="20" height="12" rx="3" ${ink()} stroke="#d5c8fc" style="--d:.5s"/>
+      <path class="pulse" d="M136 98 l6 -8 l5 12 l5 -16 l5 12 l5 -4" stroke="#d5c8fc" fill="none"/>
+      <rect x="226" y="88" width="34" height="46" rx="5" ${ink()} stroke="#ffcf7a" style="--d:.7s"/>
+      <rect x="176" y="98" width="30" height="26" rx="9" ${ink()} stroke="#b3f690" style="--d:.6s"/>
+      <g class="anim grip" style="transform-origin:204px 104px"><path d="M204 100 q18 -6 24 4 M204 110 q20 -2 24 6 M204 120 q18 2 22 8" stroke="#b3f690" fill="none"/></g>
+      <text x="176" y="160" class="fig-note">assisted grip</text>`,
+    // 2 · wireless gesture control: armband sends a command, the lamp switches on
+    remote: `
+      <circle cx="70" cy="56" r="17" ${ink()}/><line x1="70" y1="73" x2="70" y2="150" ${ink()}/>
+      <path d="M70 150 L54 222 M70 150 L86 222" ${ink()}/><path d="M70 92 L102 84 L124 60" ${ink()}/><path d="M70 96 L56 132" ${ink()}/>
+      <rect x="99" y="70" width="18" height="12" rx="3" transform="rotate(-40 108 76)" ${ink()} stroke="#d5c8fc" style="--d:.5s"/>
+      <g class="anim arcs">${[14, 26, 38].map((r, i) => `<path d="M${128 + r * .7} ${58 - r * .7} A ${r} ${r} 0 0 1 ${128 + r * .7} ${58 + r * .7}" stroke="#d5c8fc" fill="none" style="animation-delay:${i * .25}s"/>`).join("")}</g>
+      <line x1="250" y1="224" x2="250" y2="118" ${ink()} stroke="#5b6577" style="--d:.6s"/><path d="M226 118 L274 118 L258 86 L242 86 Z" ${ink()} stroke="#5b6577" style="--d:.7s"/>
+      <circle cx="250" cy="128" r="9" class="anim bulb" fill="#ffcf7a" stroke="none"/>
+      <text x="196" y="246" class="fig-note">gesture → light</text>`,
+    // 3 · prosthetic hand driven by electrodes on the residual limb
+    prosthesis: `
+      <circle cx="76" cy="56" r="17" ${ink()}/><line x1="76" y1="73" x2="78" y2="150" ${ink()}/>
+      <path d="M78 150 L62 222 M78 150 L94 222" ${ink()}/><path d="M76 94 L112 124 L138 138" ${ink()}/>
+      <circle cx="124" cy="129" r="4" fill="#d5c8fc" class="pulse-dot"/><circle cx="132" cy="134" r="4" fill="#d5c8fc" class="pulse-dot" style="animation-delay:.4s"/>
+      <rect x="138" y="128" width="46" height="20" rx="6" ${ink()} stroke="#b3f690" stroke-width="5" style="--d:.5s"/>
+      <rect x="184" y="124" width="22" height="28" rx="5" ${ink()} stroke="#b3f690" style="--d:.6s"/>
+      <g class="anim pgrip" style="transform-origin:206px 130px"><path d="M206 128 l14 -6 l10 6 M206 138 l16 0 l10 8 M206 148 l14 4 l8 9" stroke="#b3f690" fill="none"/>
+        <circle cx="220" cy="122" r="2.5" fill="#b3f690"/><circle cx="222" cy="138" r="2.5" fill="#b3f690"/><circle cx="220" cy="152" r="2.5" fill="#b3f690"/></g>
+      <circle cx="246" cy="140" r="12" ${ink()} stroke="#ffcf7a" style="--d:.8s"/>
+      <text x="170" y="190" class="fig-note">myoelectric hand</text>`,
+    // 4 · rehabilitation: elbow curls against a band, progress over weeks
+    rehab: `
+      <circle cx="70" cy="56" r="17" ${ink()}/><line x1="70" y1="73" x2="72" y2="150" ${ink()}/>
+      <path d="M72 150 L58 222 M72 150 L86 222" ${ink()}/><line x1="70" y1="92" x2="72" y2="140" ${ink()}/>
+      <rect x="62" y="104" width="16" height="11" rx="3" ${ink()} stroke="#d5c8fc" style="--d:.5s"/>
+      <g class="anim curl" style="transform-origin:72px 140px"><line x1="72" y1="140" x2="114" y2="140" stroke="#e6ebf2"/><path d="M114 140 Q 100 190 86 222" stroke="#ffcf7a" stroke-dasharray="5 5" fill="none"/></g>
+      ${[0, 1, 2, 3, 4].map(i => `<rect x="${170 + i * 24}" y="${200 - (30 + i * 22)}" width="16" height="${30 + i * 22}" rx="4" fill="#b3f690" fill-opacity="${.35 + i * .15}" class="bar v" style="--d:${.6 + i * .15}s"/>`).join("")}
+      <line x1="164" y1="201" x2="290" y2="201" stroke="#5b6577"/><text x="170" y="222" class="fig-note">week 1 → 5</text>`,
+    // 5 · fitness quality: curl with a dumbbell, fatigue gauge creeping towards red
+    fitness: `
+      <circle cx="70" cy="56" r="17" ${ink()}/><line x1="70" y1="73" x2="72" y2="150" ${ink()}/>
+      <path d="M72 150 L58 222 M72 150 L86 222" ${ink()}/><line x1="70" y1="92" x2="72" y2="138" ${ink()}/>
+      <rect x="62" y="102" width="16" height="11" rx="3" ${ink()} stroke="#d5c8fc" style="--d:.5s"/>
+      <g class="anim lift" style="transform-origin:72px 138px"><line x1="72" y1="138" x2="114" y2="138" stroke="#e6ebf2"/>
+        <line x1="114" y1="126" x2="114" y2="150" stroke="#ffcf7a" stroke-width="5"/><rect x="108" y="122" width="12" height="7" rx="2" fill="#ffcf7a"/><rect x="108" y="147" width="12" height="7" rx="2" fill="#ffcf7a"/></g>
+      <path d="M176 176 A 56 56 0 0 1 204 128" stroke="#b3f690" stroke-width="9" fill="none" ${ink()} style="--d:.6s"/>
+      <path d="M204 128 A 56 56 0 0 1 260 128" stroke="#ffcf7a" stroke-width="9" fill="none" ${ink()} style="--d:.75s"/>
+      <path d="M260 128 A 56 56 0 0 1 288 176" stroke="#ff8f9b" stroke-width="9" fill="none" ${ink()} style="--d:.9s"/>
+      <g class="anim needle" style="transform-origin:232px 176px"><line x1="232" y1="176" x2="232" y2="132" stroke="#e6ebf2" stroke-width="4"/></g><circle cx="232" cy="176" r="6" fill="#e6ebf2"/>
+      <text x="186" y="206" class="fig-note">form ✓ · fatigue ↑</text>`,
+  };
+  const SOCIAL = [
+    ["grip", "Muscle weakness", "Assisted grip", "A glove closes when the forearm tries to grip, for people with myasthenia or after stroke.", ["D force", "E fatigue"]],
+    ["remote", "Wireless control", "Gesture commands", "Lights, wheelchairs and computers driven by hand gestures, no touch needed.", ["C gesture", "G device"]],
+    ["prosthesis", "Limb loss", "Prosthetic hand", "Electrodes on the residual limb open and close a myoelectric hand.", ["C gesture", "D force"]],
+    ["rehab", "Rehabilitation", "Recovery tracking", "Muscle activity measured at home between clinic visits, week by week.", ["D force", "G device"]],
+    ["fitness", "Fitness", "Training quality", "Rep quality and rising fatigue during a workout, before injuries happen.", ["E fatigue", "G device"]],
+  ];
+  register({chapter: "INTRO", steps: 2, auto: [18, 12], in: {type: "pan"},
+    notes: [
+      "Who would use this? Five groups: people with muscle weakness who need help to grip, anyone who wants to control lights, a wheelchair or a computer with gestures, amputees driving a prosthetic hand, patients tracking rehabilitation at home, and athletes checking training quality and fatigue.",
+      "Each of them needs one of the pieces we built: recognising gestures, estimating force, tracking fatigue, and a cheap two-channel device. And all of them are new users the model has never seen, which is why every score in this talk is measured on unseen people."],
+    html: `<p class="eyebrow">AI for social good</p><h1 class="title">Who would use it? <em>Five everyday users</em></h1>
+      <div class="grid" style="grid-template-columns:repeat(5,1fr);gap:20px;margin-top:30px">
+        ${SOCIAL.map(([k, tag, name, text, uses], i) => `
+          <div class="card social" data-at="0" data-morph="c${i}" style="--d:${i * .35}s;padding:24px 24px 26px">
+            <span class="tag">${tag}</span>
+            <svg viewBox="0 0 300 250" class="fig" style="--d:${i * .35}s">${FIG[k]}</svg>
+            <h3 style="font-size:27px;margin-top:4px">${name}</h3><p style="font-size:19px">${text}</p>
+            <div class="uses">${uses.map(u => `<span>${u}</span>`).join("")}</div>
+          </div>`).join("")}
+      </div>
+      <p class="lede" data-at="1" style="margin-top:30px">Our project builds the pieces — <b class="mint">recognise gestures (C) · estimate force (D) · track fatigue (E) · a cheap two-channel device (G)</b> — and tests them on people the model has never seen.</p>`,
+    show(el, k) { $$(".uses span", el).forEach(s => s.classList.toggle("lit", k >= 1)); }});
 
   // ============================================================== 3 · Data
   register({chapter: "METHOD", steps: 2, auto: [14, 12], in: {type: "morph"},
