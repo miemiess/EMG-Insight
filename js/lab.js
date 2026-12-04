@@ -8,7 +8,7 @@ const labRoutes = [
 ];
 labHeader.innerHTML = '<div class="brand"><b>∿</b> EMGInsight</div><nav class="labNav" aria-label="切换实验台">' +
   labRoutes.map(([id, url, name, d]) => `<a href="${url}" ${id === currentLab ? 'aria-current="page"' : ""}><svg viewBox="0 0 22 22" aria-hidden="true"><path d="${d}"/></svg>${name}</a>`).join("") +
-  '</nav><small id="sourceMode">' + ({force:"putEMG / 离线回放",gesture:"UCI / 离线回放",fatigue:"Zenodo / 离线回放"})[currentLab] + '</small>';
+  '</nav><a class="presentLink" href="present.html" title="English presentation · 10 min · press → to advance, ` for the console">▶ Presentation</a><small id="sourceMode">' + ({force:"putEMG / 离线回放",gesture:"UCI / 离线回放",fatigue:"Zenodo / 离线回放"})[currentLab] + '</small>';
 
 // 保留原有 force.html#development 与空哈希入口，模型和视图均可分享。
 function modelRoute() {
