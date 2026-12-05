@@ -1201,6 +1201,34 @@
 
   // ============================================================== 13 · Reproduce one prediction (MLOps)
   // output below is the real response of deploy/api for deploy/api/examples/uci_p09_rest_fist.txt (tests/serving/test_api.py)
+  // continuous pipeline: packets travel GitHub → Actions → Docker → Kubernetes → monitoring; each icon pulses as a packet passes
+  const PIPE = (() => {
+    const X = i => 150 + i * 360, Y = 62, D = 5;
+    const ic = [
+      // GitHub mark (octicon, MIT)
+      `<path transform="translate(-30 -30) scale(3.75)" fill="#e6ebf2" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>`,
+      // Actions: workflow ring with a check
+      `<circle r="26" fill="none" stroke="#8fd3ff" stroke-width="5"/><circle r="26" fill="none" stroke="#b3f690" stroke-width="5" stroke-dasharray="40 124" class="spin"/><path d="M-12 1l8 8 15-17" fill="none" stroke="#b3f690" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`,
+      // Docker: whale carrying containers
+      `<g fill="#8fd3ff">${[[-22, -6], [-10, -6], [2, -6], [14, -6], [-10, -18], [2, -18], [2, -30]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="10" rx="1.5"/>`).join("")}</g><path d="M-32 6h62c4-2 6-7 10-8 2 3 1 6-1 8-4 14-20 22-38 22-20 0-31-10-33-22z" fill="#8fd3ff"/><circle cx="-14" cy="14" r="2.4" fill="#141922"/><path d="M-2 22c6 1 14-1 18-5" fill="none" stroke="#141922" stroke-width="2"/>`,
+      // Kubernetes: heptagon helm
+      `<polygon points="${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `${(31 * Math.cos(a)).toFixed(1)},${(31 * Math.sin(a)).toFixed(1)}`; }).join(" ")}" fill="#4f7fd9" stroke="#8fb3ff" stroke-width="2" stroke-linejoin="round"/><g class="spin">${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `<line x1="0" y1="0" x2="${(19 * Math.cos(a)).toFixed(1)}" y2="${(19 * Math.sin(a)).toFixed(1)}" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`; }).join("")}<circle r="12" fill="none" stroke="#fff" stroke-width="3.5"/><circle r="4" fill="#fff"/></g>`,
+      // monitoring: live trace
+      `<rect x="-32" y="-26" width="64" height="52" rx="9" fill="none" stroke="#ffcf7a" stroke-width="4"/><polyline class="trace" points="-24,4 -12,4 -6,-12 2,16 8,-4 13,4 24,4" fill="none" stroke="#ffcf7a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`];
+    const names = [["GitHub", "push to main"], ["GitHub Actions", "172 tests"], ["Docker", "build · SHA-256 check · smoke test"], ["Kubernetes", "test cluster · 2 replicas"], ["Monitoring", "/health · /metrics"]];
+    const line = `M${X(0)},${Y}H${X(4)}`;
+    return `<svg viewBox="0 0 1740 172" style="width:100%;height:auto;display:block">
+      <path d="${line}" stroke="#2f3a4a" stroke-width="4" fill="none"/><path d="${line}" class="flow" stroke="#b3f690" stroke-width="4" fill="none" stroke-dasharray="8 16" opacity=".55"/>
+      ${[0, 1].map(k => `<circle class="pkt" r="8" fill="#b3f690" filter="drop-shadow(0 0 8px #b3f690)"><animateMotion dur="${D}s" begin="${-k * D / 2}s" repeatCount="indefinite" path="${line}"/></circle>`).join("")}
+      ${ic.map((g, i) => `<g transform="translate(${X(i)} ${Y})">
+        <circle r="44" fill="#141922" stroke="#2f3a4a" stroke-width="2"/>
+        <circle r="44" class="ring" fill="none" stroke="#b3f690" stroke-width="3" style="animation-delay:${(i * D / 4).toFixed(2)}s"/>
+        <circle r="44" class="ring" fill="none" stroke="#b3f690" stroke-width="3" style="animation-delay:${(i * D / 4 + D / 2).toFixed(2)}s"/>
+        <g class="ico" style="animation-delay:${(i * D / 4).toFixed(2)}s">${g}</g>
+        <text y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#e6ebf2">${names[i][0]}</text>
+        <text y="98" text-anchor="middle" font-size="16" fill="#a4b0c1">${names[i][1]}</text></g>`).join("")}
+    </svg>`;
+  })();
   const PRE = "font:19px/1.55 Consolas,monospace;background:#141922;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:12px;white-space:pre-wrap;color:#cfd6e0";
   register({chapter: "OPEN", steps: 2, auto: [20, 11], in: {type: "wipe"},
     notes: [
@@ -1227,11 +1255,7 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
   "windows": 31, "accuracy": 1.0 }</pre>
           <p style="font-size:20px;margin-top:10px"><b class="mint">31 / 31</b> labelled windows correct · ~0.1 ms per window</p></div>
       </div>
-      <div class="grid" data-at="1" style="grid-template-columns:repeat(4,1fr);margin-top:22px;gap:18px">
-        ${[["Model card", "SHA-256 checked at start-up; a mismatched file is refused", "c3"], ["172 tests", "run by GitHub Actions on every push", "c4"],
-           ["Docker → Kubernetes", "image smoke-tested, rolled out to a test cluster (2 replicas)", "c5"], ["Monitoring", "/health · /metrics: latency, unknown share, low confidence", ""]].map((m, i) => `
-          <div class="card compact" ${m[2] ? `data-morph="${m[2]}"` : ""} style="--d:${i * .15}s"><p class="kicker">${m[0]}</p><p style="font-size:19px">${m[1]}</p></div>`).join("")}
-      </div>`});
+      <div class="card pipe" data-at="1" style="margin-top:20px;padding:14px 24px 8px"><span class="tag">Behind every prediction · runs on each push</span>${PIPE}</div>`});
 
   // ============================================================== 14 · Objectives
   const OBJ = [["O1", "Recognise 6 gestures on unseen people", "macro-F1 0.773 vs 0.049 majority", "done"],
@@ -1244,14 +1268,31 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
     notes: [
       "Two objectives are partly met: fatigue is still below the time baseline, and the device has one real user so far."],
     html: `<p class="eyebrow">Did we deliver? · full table in the report</p><h1 class="title">Two objectives <em>partly met</em></h1>
-      <div class="grid" style="gap:18px;margin-top:30px">
-        ${OBJ.filter(o => o[3] === "partial").map((o, i) => `<div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .25}s;padding:28px 34px;display:grid;grid-template-columns:90px 1fr 1.4fr;gap:28px;align-items:center">
-          <span style="font:700 36px Georgia" class="amber">${o[0]}</span><b style="font-size:30px">${o[1]}</b><span style="font-size:25px;color:#e6ebf2">${o[2]}</span></div>`).join("")}
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:24px;margin-top:26px;align-items:stretch">
+        <div class="card" data-at="0" data-morph="c0" style="padding:26px 32px"><span class="tag amber">O3 · ◐ partial</span><h3 style="font-size:32px">Predict self-rated fatigue</h3>
+          <div id="o3bars" style="margin-top:14px"></div>
+          <p style="font-size:22px;margin-top:10px">Beats the majority class, <b class="amber">not the clock</b> · 13 people, macro-F1</p></div>
+        <div class="card" data-at="0" data-morph="c1" style="--d:.25s;padding:26px 32px"><span class="tag amber">O6 · ◐ partial</span><h3 style="font-size:32px">Validate on our own two-channel device</h3>
+          <div style="display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;margin-top:14px">
+            <div class="big mint" style="font-size:92px"><span class="num" id="o6acc">85.8%</span></div>
+            <p style="font-size:22px">4 gestures, dry electrodes,<br><b>one real user</b> (S01)</p></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+            <div class="card compact"><p class="kicker">Real people · UCI</p><p style="font-size:20px">35 people: 78.4% → 89.8% with 12 s calibration</p></div>
+            <div class="card compact"><p class="kicker">Simulated users</p><p style="font-size:20px">5 simulated users from S01: pipeline check only</p></div>
+          </div></div>
       </div>
-      <div class="card compact" data-at="0" data-morph="c2" style="--d:.6s;margin-top:26px;opacity:.85"><span class="tag mint">Met · for reference</span>
-        <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:18px;margin-top:8px">
-          ${OBJ.filter(o => o[3] === "done").map(o => `<p style="font-size:18px"><b class="mint">${o[0]}</b> ${o[1]}<br><span class="muted">${o[2]}</span></p>`).join("")}
-        </div></div>`});
+      <div class="card" data-at="0" data-morph="c2" style="--d:.5s;margin-top:24px;padding:20px 30px"><span class="tag mint">Met · for reference</span>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:24px;margin-top:10px">
+          ${OBJ.filter(o => o[3] === "done").map(o => `<div><p style="font-size:21px"><b class="mint">✓ ${o[0]}</b> ${o[1]}</p><p class="muted" style="font-size:18px;margin-top:4px">${o[2]}</p></div>`).join("")}
+        </div></div>`,
+    setup(el) {
+      const G = FF?.metrics?.grouped_cv;
+      hbars($("#o3bars", el), [
+        {label: "Elapsed time only", value: G ? G.elapsed.macro_f1 : .526, color: "#ffcf7a"},
+        {label: "4-channel EMG", value: G ? G.four.macro_f1 : .496, color: "#b3f690"},
+        {label: "Majority class", value: G ? G.majority.macro_f1 : .215, color: "#6f7b8d", dim: true}], {w: 800, row: 62, label: 230, max: .6});
+    },
+    show(el, k) { runTicks($("#o3bars", el), k >= 0); }});
 
   // ============================================================== 15 · Takeaways
   register({chapter: "WRAP-UP", steps: 3, auto: [8, 7, 7], in: {type: "glide"},

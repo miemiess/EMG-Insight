@@ -422,3 +422,17 @@ canvas.hand{width:150px;height:175px;display:block}
 .cfig3 .cd-ext{animation:cxExt 6s infinite}.cfig3 .cd-flex{animation:cxFlex 6s infinite}
 .still .cfig *{animation:none!important}
 .still .cfig0 .cx-up,.still .cfig0 .cx-down,.still .cfig0 .cx-t2,.still .cfig0 .cx-t3{opacity:0}
+
+/* MLOps pipeline (scene 23): continuous flow, packets, pulsing icons */
+.pipe .flow{animation:pipeflow 1.2s linear infinite}
+@keyframes pipeflow{to{stroke-dashoffset:-24}}
+.pipe .ring{transform-box:fill-box;transform-origin:center;opacity:0;animation:pipering 5s ease-out infinite}
+@keyframes pipering{0%{opacity:.9;transform:scale(1)}18%{opacity:0;transform:scale(1.45)}100%{opacity:0;transform:scale(1.45)}}
+.pipe .ico{transform-box:fill-box;transform-origin:center;animation:pipeico 5s ease-out infinite}
+@keyframes pipeico{0%{transform:scale(1.18);filter:drop-shadow(0 0 10px #b3f69099)}15%,100%{transform:scale(1);filter:none}}
+.pipe .spin{transform-box:fill-box;transform-origin:center;animation:pipespin 6s linear infinite}
+@keyframes pipespin{to{transform:rotate(360deg)}}
+.pipe .trace{stroke-dasharray:90;animation:pipetrace 2s linear infinite}
+@keyframes pipetrace{from{stroke-dashoffset:90}to{stroke-dashoffset:-90}}
+.pipe .cursor{animation:blink 1s steps(1) infinite}
+.still .pipe *{animation:none!important}.still .pipe .pkt{display:none}
