@@ -436,3 +436,7 @@ canvas.hand{width:150px;height:175px;display:block}
 @keyframes pipetrace{from{stroke-dashoffset:90}to{stroke-dashoffset:-90}}
 .pipe .cursor{animation:blink 1s steps(1) infinite}
 .still .pipe *{animation:none!important}.still .pipe .pkt{display:none}
+
+/* clickable pills on the last slide */
+a.pill.golink{text-decoration:none;color:inherit;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+a.pill.golink:hover{background:#b3f69018;border-color:#b3f690;transform:translateY(-2px)}

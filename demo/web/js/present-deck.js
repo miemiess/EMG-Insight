@@ -1328,9 +1328,9 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
         <p class="eyebrow" data-at="0">Thank you</p>
         <h1 class="title" style="font-size:110px" data-at="0">Questions?</h1>
         <div class="grid" style="grid-template-columns:repeat(3,auto);justify-content:start;gap:16px;margin-top:30px;--d:.3s" data-at="0">
-          <span class="pill">Code <b>github.com/miemiess/ML_GruopWork</b></span>
-          <span class="pill">Web lab <b>miemiess.github.io/ML_GruopWork</b></span>
-          <span class="pill"><b>163</b> tests · <b>4</b> Docker images · models on Google Drive</span>
+          <a class="pill golink" href="https://github.com/miemiess/ML_GruopWork" target="_blank" rel="noopener">Code <b>github.com/miemiess/ML_GruopWork</b> ↗</a>
+          <a class="pill golink" href="project.html" target="_blank" rel="noopener">Web lab <b>miemiess.github.io/ML_GruopWork</b> ↗</a>
+          <a class="pill golink" href="https://github.com/miemiess/ML_GruopWork/actions" target="_blank" rel="noopener"><b>172</b> tests · <b>5</b> Docker images · CI/CD ↗</a>
         </div>
       </div>`,
     enter(el) {
