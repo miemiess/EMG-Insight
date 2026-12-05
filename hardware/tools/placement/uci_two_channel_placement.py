@@ -110,14 +110,13 @@ def plot(res: dict, path: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"]
-    plt.rcParams["axes.unicode_minus"] = False
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
 
     fig = plt.figure(figsize=(15, 5.2))
     # (a) activity around the forearm
     ax = fig.add_subplot(1, 3, 1, projection="polar")
     th = np.deg2rad([p * 45 for p in range(8)] + [0])   # 0..315 deg; negative angles shrink the polar range
-    for name, label, color in (("flexion", "屈腕", "#1f77b4"), ("extension", "伸腕", "#d62728"), ("fist", "握拳", "#7f7f7f")):
+    for name, label, color in (("flexion", "flexion", "#1f77b4"), ("extension", "extension", "#d62728"), ("fist", "fist", "#7f7f7f")):
         v = res["profile"][name]
         ax.plot(th, v + v[:1], color=color, lw=2, label=label)
     ax.set_theta_zero_location("S")      # 0 deg (palmar) at the bottom, thumb side on the left
@@ -125,9 +124,9 @@ def plot(res: dict, path: Path) -> None:
     ax.set_rlabel_position(292)
     ax.set_thetalim(0, 2 * np.pi)
     ax.set_xticks(np.deg2rad([0, 45, 90, 135, 180, 225, 270, 315]))
-    ax.set_xticklabels(["0°\n掌侧屈肌", "45°", "90°\n桡侧", "135°\n背桡侧伸肌", "180°\n背侧", "-135°", "-90°\n尺侧", "-45°"],
+    ax.set_xticklabels(["0°\npalmar flexors", "45°", "90°\nradial", "135°\ndorsoradial\nextensors", "180°\ndorsal", "-135°", "-90°\nulnar", "-45°"],
                        fontsize=8)
-    ax.set_title("(a) 前臂一周的肌电活动（相对静息倍数）", fontsize=11, pad=18)
+    ax.set_title("(a) EMG activity around the forearm (× rest)", fontsize=11, pad=18)
     ax.legend(loc="upper right", bbox_to_anchor=(1.25, 1.12), fontsize=8)
 
     # (b) pair accuracy matrix
@@ -149,19 +148,19 @@ def plot(res: dict, path: Path) -> None:
     best = res["pairs"][0]["pos"]
     for a, b in ((best[0], best[1]), (best[1], best[0])):
         ax.add_patch(plt.Rectangle((b - 0.5, a - 0.5), 1, 1, fill=False, ec="red", lw=2))
-    ax.set_title("(b) 两个电极放在哪两个角度：4 类准确率 %", fontsize=11)
-    ax.set_xlabel("电极 2 角度（0° = 掌侧屈肌中心，+ = 拇指侧）", fontsize=8)
+    ax.set_title("(b) Angles of the two electrodes: 4-class accuracy %", fontsize=11)
+    ax.set_xlabel("electrode 2 angle (0° = centre of palmar flexors, + = thumb side)", fontsize=8)
     fig.colorbar(im, ax=ax, fraction=0.046)
 
     # (c) how much two channels give up
     ax = fig.add_subplot(1, 3, 3)
     p = {tuple(t["deg"]): t for t in res["pairs"]}
     bars = [
-        ("8 通道（Myo）", res["all8_mean"]),
-        ("2 通道：0° + 135°\n（推荐）", p[(0, 135)]["mean"]),
-        ("2 通道：0° + 180°", p[(0, 180)]["mean"]),
-        ("2 通道：相邻 0° + 45°", p[(0, 45)]["mean"]),
-        ("2 通道：最差组合", res["pairs"][-1]["mean"]),
+        ("8 channels (Myo)", res["all8_mean"]),
+        ("2 channels: 0° + 135°\n(recommended)", p[(0, 135)]["mean"]),
+        ("2 channels: 0° + 180°", p[(0, 180)]["mean"]),
+        ("2 channels: adjacent 0° + 45°", p[(0, 45)]["mean"]),
+        ("2 channels: worst pair", res["pairs"][-1]["mean"]),
     ]
     colors = ["#555", "#2ca02c", "#98df8a", "#ffbb78", "#ff9896"]
     ax.barh(range(len(bars)), [b[1] * 100 for b in bars], color=colors)
@@ -170,9 +169,9 @@ def plot(res: dict, path: Path) -> None:
     ax.set_yticks(range(len(bars)), [b[0] for b in bars], fontsize=9)
     ax.invert_yaxis()
     ax.set_xlim(70, 101)
-    ax.set_xlabel("4 类逐窗准确率 %（35 人均值，同人先校准后使用）", fontsize=8)
-    ax.set_title("(c) 只用 2 通道损失多少", fontsize=11)
-    fig.suptitle("UCI 手势数据：静息 / 握拳 / 屈腕 / 伸腕，两电极最佳位置评估", fontsize=13)
+    ax.set_xlabel("4-class accuracy % (35-person mean, own calibration)", fontsize=8)
+    ax.set_title("(c) Cost of using only 2 channels", fontsize=11)
+    fig.suptitle("UCI gestures (rest / fist / flexion / extension): best positions for two electrodes", fontsize=13)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
 

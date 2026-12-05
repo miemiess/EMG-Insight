@@ -1,112 +1,102 @@
-# EMGInsight
+# EMG-Insight
 
-**61.501 Production Machine Learning · 第 12 组**
+**61.501 Production Machine Learning · Group 12**
 
-用传统机器学习分析表面肌电（sEMG），完成手势识别、手指力量估计和肌肉疲劳分类，为辅助交互、假肢与康复研究提供参考。项目只做离线研究，不用于临床。
+Ma Mingyang, Han Yuchen, Zhou Ying, Wei Xin, Gao Ruiyan and Li Ji
 
-成员：Ma Mingyang、Han Yuchen、Zhou Ying、Wei Xin、Gao Ruiyan、Li Ji。
+Can surface electromyography (sEMG) tell us which gesture a new user is making, how much force they exert, or how tired they feel? We tested classical machine learning on three public datasets and built a two-channel forearm recorder. The project explores assistive interaction, prosthetics and rehabilitation in an offline research setting; it is not for clinical use.
 
-**进度：** 公开数据上的 A 数据处理、B 公共特征与模型、C 手势、D 指力、E 疲劳，以及手势通道减少对比、G 自制两通道设备实测均已完成。最终报告见 [docs/最终报告-提交版.pdf](docs/最终报告-提交版.pdf)（源文件 [最终报告-提交版.md](docs/最终报告-提交版.md)）。剩余：第 13 周展示材料。
+We completed data preparation, shared features and models, the three public-data experiments, a gesture channel-count study and prototype testing. Read the [final report](docs/Final-Report.pdf) or its [Markdown source](docs/Final-Report.md). Internal working documents (development log, hardware planning notes, the generated experiment reports under `results/` and presentation notes) are in Chinese; every number needed is in the final report.
 
-## 结果一览
+## Results
 
-所有成绩都在**训练时从没见过的用户**上测得：按用户划分训练、验证、测试集，测试集只在选定方案后评估一次。
+For the public datasets, we split participants before windowing, selected models on validation participants and then evaluated on held-out participants. The hardware experiment held out recording rounds from one participant.
 
-| 任务 | 数据 | 获选模型 | 测试结果 | 对照 | 报告 |
-| --- | --- | --- | --- | --- | --- |
-| C 手势六分类 | UCI，8 通道，7 名测试用户 | RMS/MAV/WL + 随机森林 | macro-F1 0.773，准确率 77.6% | 多数类 0.049 | [报告](results/gesture/classification/report.md) |
-| D 连续指力 | putEMG-Force，24 通道，9 名测试用户 | 静息校准 + 随机森林 + 五窗平滑 | 平均 RMSE 73.2，R² 0.24 | 均值 83.5 | [报告](results/force/regression/report.md) |
-| D 力度三档 | 同上 | 类别平衡随机森林 | macro-F1 0.511 | 多数类 0.230；回归后分档 0.376 | [报告](results/force/levels/report.md) |
-| D 两日力量变化 | 同上，跨日复测 | 十路预测 + 岭回归 | 变化 MAE 27.8，方向判对 14/18 | 始终报零 38.0 | [报告](results/force/change/report.md) |
-| E 自感疲劳三级 | Zenodo，同侧四路，13 人四折 | 平滑与个人基线特征 + 逻辑回归 + 单调约束 | macro-F1 0.496（第一版 0.388） | 仅运动时长 0.526；多数类 0.215 | [报告](results/fatigue/full_dataset/report.md) |
-| G 自制两通道设备 | ESP32-S3 + ADS1292R，前臂 2 通道，1 名组员实测（按轮留一） | RMS/MAV/WL + LDA | 四类手势准确率 85.8% | UCI 同两位置换人不校准 78.4%，本人 12 s 校准 89.8%；1 实测 + 5 仿真的 6 人队列：不校准 52.3%，校准后 90.5% | [报告](results/hardware/report.md) |
+| Task | Data and evaluation | Selected method | Result | Baseline or comparison |
+| --- | --- | --- | --- | --- |
+| [Six gestures](results/gesture/classification/report.md) | UCI, 8 channels, 7 test participants | RMS, MAV and waveform length with a random forest | Macro-F1 0.773, accuracy 77.6% | Majority-class macro-F1 0.049 |
+| [Continuous finger force](results/force/regression/report.md) | putEMG-Force, 24 channels, 9 test participants | Rest calibration, random forest and five-window smoothing | Mean RMSE 73.2, R² 0.24 | Training-mean RMSE 83.5 |
+| [Three force levels](results/force/levels/report.md) | Same force dataset and split | Class-balanced random forest | Macro-F1 0.511 | Majority class 0.230, binned regression 0.376 |
+| [Force change across two days](results/force/change/report.md) | Repeat visits in the same force dataset | Ten force predictions and ridge regression | Change MAE 27.8, correct direction in 14/18 cases | Predicting zero change gave MAE 38.0 |
+| [Three self-rated fatigue levels](results/fatigue/full_dataset/report.md) | Zenodo, four muscles on one side, 13 participants, four folds | Smoothed and personal-baseline features, logistic regression and monotonic output | Macro-F1 0.496, up from 0.388 | Elapsed time alone 0.526, majority class 0.215 |
+| [Two-channel prototype](results/hardware/report.md) | ESP32-S3 and ADS1292R, two forearm channels, one team member, leave-one-round-out | RMS, MAV and waveform length with LDA | Four-class accuracy 85.8% | On UCI, the corresponding electrode positions gave 78.4% without personal calibration and 89.8% after 12 s. In the mixed device cohort, calibration raised accuracy from 52.3% to 90.5%. |
 
-- **主要发现：** 跨用户泛化主要受训练人数影响（[学习曲线](results/learning_curve/report.md)）；用记录开头的静息段做个人校准是最有效的改进。
-- **疲劳任务的结论：** 肌电模型改进后仍不如只看运动时长，现有数据不足以证明肌电比运动时长更能预测新用户的主观疲劳。
-- **手势“未知”拒识：** 手势模型对低置信度窗口输出“未知”，被接受窗口的准确率升到 93.6%。
-- **自制设备：** 两片电极贴在掌侧屈肌和背侧伸肌，就能现场区分四类手势；换人时先录约 12 秒校准。当前瓶颈是掌侧干电极的噪声，不是模型。G 的跨人分析在 1 名实测用户之外，另用由实测信号生成、明确标为仿真的 5 名用户（SIM01–SIM05），只用于检验流程。
+The [learning curves](results/learning_curve/report.md) show how performance changes with the number of training participants. A short rest recording improves force estimates on a new participant. For gestures, rejecting uncertain windows raises accuracy to 93.6% on the accepted windows, with 59.0% coverage of known gestures. For fatigue, the improved EMG model still trails elapsed time on this protocol.
 
-## 手势通道减少实验
+The prototype uses one electrode board over the forearm flexors and one over the extensors. Noise at the dry palmar contact limited the recording. Its six-participant workflow check combines S01's recorded signal with five explicitly simulated users (SIM01–SIM05) derived from that recording. Only S01 contributes measured prototype evidence.
 
-固定六类任务、用户划分及 100 棵随机森林，在验证集上前向选择嵌套的 1/2/4/8 通道。
-四通道（2,4,5,8）测试 macro-F1 为 0.713，本次八通道基准为 0.770。
-这是已有测试用户上的探索性补充；完整配置、逐用户指标和限制见[实验报告](results/gesture/channel_ablation/report.md)。
+### How many gesture channels are needed?
+
+Keeping the six classes, participant split and 100-tree forest fixed, we selected nested sets of 1, 2, 4 and 8 channels on validation participants. Channels 2, 4, 5 and 8 achieved test macro-F1 0.713, compared with 0.770 for all eight in this experiment. This exploratory comparison reuses the existing test participants. See the [configuration, participant results and limitations](results/gesture/channel_ablation/report.md).
 
 ```bash
 python -m emginsight.gesture.channel_ablation
 ```
 
-## 快速开始
+## Try the project
 
-| 目标 | 入口 |
+| Goal | Entry point |
 | --- | --- |
-| 看网页 | [GitHub Pages](https://miemiess.github.io/ML_GruopWork/)，或本地打开 `demo/web/index.html`（先按[网页说明](demo/web/README.md)导出快照）。每个实验台有观察案例、训练过程动画和开发过程三种视图。 |
-| 在线 API | `pip install -e .[api]` 后运行 `uvicorn emginsight.serving.app:app`，打开 `/docs`；或 `docker build -f deploy/api/Dockerfile -t emginsight-api .` 后 `docker run -p 8000:8000 emginsight-api`。手势与疲劳接口、健康检查、监控计数，见[API 说明](deploy/api/README.md)。 |
-| 用 Docker 预测自己的文件 | [部署说明](deploy/README.md)：把数据放进对应的 `input/`，对 Compose 文件执行 **Compose Up**。手势、指力、两日变化、疲劳各一个镜像。 |
-| 复现实验 | `python -m emginsight.gesture.experiment` · `python -m emginsight.gesture.channel_ablation`<br>`python -m emginsight.force.regression` · `python -m emginsight.force.levels` · `python -m emginsight.force.change_experiment`<br>`python -m emginsight.fatigue.full_dataset` · `python -m emginsight.learning_curve`<br>G：`python hardware/tools/analysis/device_experiments.py`（需自采数据，见最终报告附录 A） |
-| 跑测试 | `python -m pytest`；推送后 GitHub Actions 自动运行测试 → 构建 API 镜像并冒烟测试 → 部署到 Kubernetes（[工作流](.github/workflows/ci-cd.yml)） |
-| 设备端（ESP32-S3 + ADS1292R 采集前臂双通道肌电） | [设备端说明](hardware/README.md)：ESP-IDF v6.1，在 `hardware/` 中执行 `idf.py build`；上位机先 `pip install -e .[hardware]`，再按[上位机说明](hardware/tools/viewer/README.md)运行。目标与步骤见[实施计划](hardware/docs/实施计划-双通道手势识别.md)，电极贴放见[贴放指引](hardware/docs/贴放指引-前臂双通道手势.md)。 |
-
-复现前把公开数据解压到 `data/raw/` 下的对应目录，见[数据准备说明](docs/datasets.md)。模型文件较大，不上传 Git，由各实验命令生成到 `results/runs/`；只有在线 API 用的手势与疲劳模型复制在 `deploy/api/models/`。
-
-## 代码结构
-
-```text
-src/emginsight/
-  common/      公共层：按用户划分、带通滤波、模型文件校验、批量预测、作图设置
-  features/    公共特征：RMS、MAV、WL
-  models/      公共模型：kNN、逻辑回归、岭回归、基线与标准化
-  gesture/     C 手势：读取 → 分窗 → 实验 → 模型 → 预测
-  force/       D 指力：同上，另有三档分类与跨日变化
-  fatigue/     E 疲劳：同上，含单路与全试验两套实验
-  learning_curve.py  跨任务：训练用户数对效果的影响
-  serving/     在线推理 API（FastAPI）
-
-tests/         与 src 同构
-results/       各任务报告与结果表（含 hardware/ 设备实验）；模型和缓存在 runs/（不上传）
-demo/web/      网页：页面、css/、js/，export/ 导出快照并打包到 build/pages
-deploy/        四个 Docker 批量推理镜像；api/ 在线推理镜像；k8s/ Kubernetes 清单
-.github/       CI/CD 工作流（GitHub Actions）
-docs/          最终报告（md + PDF，build_report_pdf.py 生成）、数据说明、开发日志、课程说明与提案
-data/          本地原始数据（不上传）
-hardware/      设备端：ESP32-S3 + ADS1292R 固件（ESP-IDF 工程）、PySide6 上位机（tools/viewer）、
-               电极位置分析（tools/placement）、设备实验与仿真用户（tools/analysis）；厂商资料在 vendor/（不上传）
-```
-
-与数据集无关、多个任务共用的代码放在 `common/`、`features/`、`models/`；只属于某个数据集的读取、标签和实验流程放在对应任务包里，任务包之间不互相引用。详见[代码说明](src/emginsight/README.md)。
-
-## 数据集
-
-| 任务 | 数据来源 | 注意 |
-| --- | --- | --- |
-| 手势 | [UCI EMG Data for Gestures](https://archive.ics.uci.edu/dataset/481/emg+data)，8 通道 | 0 是未标注，1 是静息；不是每人都有第 7 类手势。 |
-| 力量 | [putEMG-Force](https://biolab.put.poznan.pl/putemg-dataset/)，24 通道 | 预测实测 `FORCE_*`，不把指令轨迹 `TRAJ_*` 当真值；力量单位为设备原始刻度，不是牛顿。 |
-| 疲劳 | [Zenodo 自感疲劳数据](https://zenodo.org/records/14182446)，8 块肌肉 | 肌电与评分采样率不同，按时间对齐；评分为 0/1/2。 |
-
-## 实验原则
-
-1. 只用 scikit-learn 等传统机器学习方法，不用深度学习；记录库版本、参数和种子。
-2. **先按用户划分，再分窗。** 同一用户不跨训练、验证和测试集。
-3. 标准化只在训练集拟合，调参用验证集，方案确定后才看测试结果。
-4. 每个模型都与简单基线比较；效果不好也如实记录。实验记录可复制[模板](docs/experiment_template.md)。
-
-## 环境安装
-
-使用 Python 3.11 或更新版本：
+| Explore the results | Open the [web lab](https://miemiess.github.io/EMG-Insight/) or export the snapshots and open `demo/web/index.html` locally. Each lab includes replay, training and development views. See the [web instructions](demo/web/README.md). |
+| Run the API | Install with `pip install -e ".[api]"`, run `uvicorn emginsight.serving.app:app` and open `/docs`. Alternatively, run `docker build -f deploy/api/Dockerfile -t emginsight-api .` and `docker run -p 8000:8000 emginsight-api`. The [API guide](deploy/api/README.md) covers gesture and fatigue inference, health checks and monitoring. |
+| Predict from a file | Put the file in the relevant `input/` directory and run the corresponding Compose configuration. Separate images support gesture, force, two-day force change and fatigue. See [batch deployment](deploy/README.md). |
+| Reproduce experiments | Run the modules listed below. The prototype analysis also requires the recordings described in Appendix A of the final report. |
+| Run tests | Run `python -m pytest`. The [GitHub Actions workflow](.github/workflows/ci-cd.yml) tests the code, builds and smoke-tests the API image, and verifies deployment to Kubernetes. |
+| Use the hardware | Build the ESP32-S3 and ADS1292R [firmware](hardware/README.md) with ESP-IDF v6.1 and `idf.py build` in `hardware/`. Install `pip install -e ".[hardware]"` and follow the [viewer guide](hardware/tools/viewer/README.md), [implementation plan](hardware/docs/实施计划-双通道手势识别.md) and [electrode placement guide](hardware/docs/贴放指引-前臂双通道手势.md) (both in Chinese). |
 
 ```bash
-git clone https://github.com/miemiess/ML_GruopWork.git
-cd ML_GruopWork
+python -m emginsight.gesture.experiment
+python -m emginsight.gesture.channel_ablation
+python -m emginsight.force.regression
+python -m emginsight.force.levels
+python -m emginsight.force.change_experiment
+python -m emginsight.fatigue.full_dataset
+python -m emginsight.learning_curve
+python hardware/tools/analysis/device_experiments.py
+```
+
+Extract the public recordings under `data/raw/` as described in [dataset preparation](docs/datasets.md). Experiments write large local models to `results/runs/`. The deployed gesture and fatigue models are included in `deploy/api/models/`.
+
+## Project layout
+
+| Directory | Contents |
+| --- | --- |
+| `src/emginsight/common/`, `features/`, `models/` | Participant splitting, band-pass filtering, integrity checks, batch prediction and plotting. Shared features include RMS, MAV and waveform length. Shared models include kNN, logistic regression, ridge regression, baselines and scaling. |
+| `src/emginsight/gesture/`, `force/`, `fatigue/` | Dataset-specific loading, windowing, experiments and inference. Force includes three-level classification and cross-day change. Fatigue includes single-channel and full-trial experiments. |
+| `src/emginsight/learning_curve.py`, `serving/` | Training-cohort-size experiments and the FastAPI inference service, respectively. |
+| `tests/`, `results/` | Tests organised by package, experiment reports and tables, including prototype results. |
+| `demo/web/` | The lab and presentation. Export utilities create snapshots and package the static site into `build/pages/`. |
+| `deploy/`, `.github/` | Four batch inference images, the API image, Kubernetes manifests and GitHub Actions workflows. |
+| `docs/`, `data/` | Report, guides, development log, course brief, proposal and dataset instructions. Raw recordings are stored locally. |
+| `hardware/` | ESP-IDF firmware, the PySide6 acquisition viewer, electrode placement studies, recorded-device analysis and simulation tools. Vendor material stays local. |
+
+Shared modules are dataset-independent. Each task owns its readers, labels and experiment pipeline. See the [source overview](src/emginsight/README.md).
+
+## Datasets and evaluation
+
+| Task | Dataset | Interpretation |
+| --- | --- | --- |
+| Gestures | [UCI EMG Data for Gestures](https://archive.ics.uci.edu/dataset/481/emg+data), 8 channels | Label 0 is unlabelled and 1 is rest. The seventh gesture is available for only some participants. |
+| Force | [putEMG-Force](https://biolab.put.poznan.pl/putemg-dataset/), 24 channels | Targets are the measured `FORCE_*` readings. The `TRAJ_*` columns are instructions. Force is expressed in the device's native units. |
+| Fatigue | [Zenodo self-rated fatigue dataset](https://zenodo.org/records/14182446), 8 muscles | Align EMG and ratings by time because their sampling rates differ. Ratings are 0, 1 and 2. |
+
+We record library versions, parameters and seeds. We fit scaling on training data, tune on validation data and compare the selected configuration with simple baselines on held-out data. Record each experiment using the [experiment template](docs/experiment_template.md).
+
+## Installation
+
+Use Python 3.11 or later.
+
+```bash
+git clone https://github.com/miemiess/EMG-Insight.git
+cd EMG-Insight
 python -m venv .venv
 ```
 
-激活环境（Windows PowerShell：`.venv\Scripts\Activate.ps1`；macOS/Linux：`source .venv/bin/activate`），然后：
+Activate the environment with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux. Then run:
 
 ```bash
 python -m pip install -r requirements.txt
 python -m pytest
 ```
 
-要运行设备上位机，再装 `python -m pip install -e ".[hardware]"`（PySide6、pyqtgraph、pyserial）。没装时，依赖 PySide6 的 1 项测试会自动跳过。
-
-PowerShell 无法激活时，可用 `.venv\Scripts\python.exe` 代替 `python`。协作流程见[贡献指南](CONTRIBUTING.md)，开发记录见[开发日志](docs/开发日志.md)，背景见[项目提案](docs/Group_12_EMGInsight_Visual_Proposal_Revised.pdf)。
+For the hardware viewer, install `python -m pip install -e ".[hardware]"` to add PySide6, pyqtgraph and pyserial. The PySide6-dependent test is skipped when that optional package is unavailable. On Windows you can invoke `.venv\Scripts\python.exe` directly. See the [contributing guide](CONTRIBUTING.md), [development log](docs/开发日志.md) (Chinese) and [project proposal](docs/Group_12_EMGInsight_Visual_Proposal_Revised.pdf).

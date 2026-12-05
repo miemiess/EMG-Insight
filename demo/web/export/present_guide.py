@@ -1,8 +1,11 @@
 """Speaker guide for the presentation mode: docs/PPT_guide.pdf.
 
-One page per scene: final-step screenshot, speaker, key presses, planned time, transition,
-what to say (Chinese key points) and the English script from the speaker notes in
-js/present-deck.js. Screenshots come from present_pdf.py, so run that first.
+One page per scene: final-step screenshot, speaker, key presses, planned time and transition;
+what appears on screen at each key press; how to explain it; the machine-learning concepts
+it shows; and the English script with a sentence-by-sentence Chinese translation.
+Front pages: timing, course rubric, an assessment of the machine-learning content, and
+on-stage operations. Scene order and titles come from js/present-deck.js; screenshots come
+from present_pdf.py, so run that first.
 
 Run from the repository root:
     .venv\\Scripts\\python demo\\web\\export\\present_pdf.py
@@ -31,19 +34,20 @@ SPEAKERS = {
     3: ("Wei Xin", range(11, 15), "指力估计、校准与误差", "力的单位、基线、峰值低估", "#95540e"),
     4: ("Li Ji", range(15, 19), "疲劳模型与时长基线", "按人交叉验证与过渡期错误", "#784793"),
     5: ("Ma Mingyang", range(19, 23), "核心展示 · 自制设备、实测与校准", "硬件、校准与实测边界", "#166e77"),
-    6: ("Han Yuchen", range(23, 27), "轻量收尾 · 运行示例、总结与致谢", "引入问答并邀请对应讲者回答", "#965043"),
+    6: ("Han Yuchen", range(23, 27), "轻量收尾 · 复现一次预测、总结与致谢", "引入问答并邀请对应讲者回答", "#965043"),
 }
 PAGE_SECONDS = [18, 24, 18, 28, 24, 28, 35, 35, 20, 45, 28, 21, 32, 34,
-                30, 19, 29, 27, 35, 35, 45, 40, 40, 9, 14, 7]
+                30, 19, 29, 27, 35, 35, 45, 40, 32, 9, 14, 7]
 HANDOVER = {
-    6: "Ruiyan will show how we recognise a gesture.",
-    10: "Xin will show how we estimate force.",
-    14: "Ji will explain how we tested fatigue.",
-    18: "Mingyang will show the device we built and what we measured.",
-    22: "Yuchen will run one example and close with our findings.",
+    6: ("Ruiyan will show how we recognise a gesture.", "接下来请 Ruiyan 展示我们怎样识别手势。"),
+    10: ("Xin will show how we estimate force.", "接下来请 Xin 介绍我们怎样估计指力。"),
+    14: ("Ji will explain how we tested fatigue.", "接下来请 Ji 介绍我们怎样评估疲劳预测。"),
+    18: ("Mingyang will show the device we built and what we measured.", "接下来请 Mingyang 展示自制设备和实测结果。"),
+    22: ("Yuchen will show how to reproduce one prediction and close with our findings.", "最后请 Yuchen 演示怎样复现一次预测，并总结我们的发现。"),
 }
 HANDOVER_SECONDS = 5
 LIMIT_SECONDS = 13 * 60
+MAX_WPM = 150  # spoken English above this rate is hard to follow for a mixed audience
 
 SHORT = ["开场", "什么是 EMG", "肌肉与特征", "数据与按人划分", "社会价值", "流程与公共模块",
          "手势 · 森林怎样认出握拳", "手势 · 选择", "手势 · 冻结模型回放", "手势 · 留出用户结果",
@@ -59,7 +63,7 @@ RUBRIC = [
     ("Model Demonstration", "可交互的 ML 系统：API / 应用 / 仪表盘 / 流水线", [9, 19, 23]),
     ("Team Effort & Originality", "分工均衡、原创、有创意", [19, 20, 21, 22, 25]),
 ]
-# end-to-end ML project requirements from the course email: (item, status, where, note)
+# end-to-end ML project requirements from the course email: (item, where, evidence)
 MLOPS = [
     ("a · 问题与用例", "1、5", "新用户第一次戴上设备进行握持训练。"),
     ("b · 数据与特征", "4、6、7、11、15", "剔除断点与混合标签窗，提取时域与频域特征。"),
@@ -69,201 +73,296 @@ MLOPS = [
     ("f · CI/CD", "23", "GitHub Actions 跑测试、构建与冒烟测试、发布镜像、验证部署。"),
 ]
 
+# machine-learning content of the talk: (concept, scenes, how it is shown, assessment)
+ML_COVERAGE = [
+    ("问题类型：分类 / 回归 / 等级", "3、11、14", "第 3 页把三个任务分别对应到分类、回归、三级评分", "已展示"),
+    ("按人划分与数据泄漏", "4、6、7", "点阵图按人着色；标准化统计量只来自训练者", "已展示；讲稿补“随机拆窗为何泄漏”"),
+    ("特征工程（时域 + 频域）", "7、11、15", "RMS / MAV / WL 逐通道计算；中位频率随疲劳下降", "已展示"),
+    ("模型原理", "7、15、20", "随机森林逐树投票、逻辑回归输出概率、LDA 判别公式", "已展示；讲稿补“森林平均降低方差”“LDA 参数少适合小数据”"),
+    ("超参数调优与验证选型", "8、12、16", "12 / 72 / 9 个候选只在验证者上比较", "原来只说候选数量 → 讲稿补具体超参数"),
+    ("评估指标", "10、13、14、18", "macro-F1、RMSE、R²、召回率、混淆矩阵", "原来只报数值 → 讲稿各补一句定义"),
+    ("基线对照", "10、13、17", "多数类、训练均值、运动时长三种基线", "已展示，是本组最强的一点"),
+    ("交叉验证", "16、20", "嵌套 4 折（每人测一次）；设备留一轮", "已展示"),
+    ("误差分析与任务重构", "10、14、18、21", "定位错误格子、逐传感器 R²、回归改三档分类、通道消融", "已展示"),
+    ("拒识与覆盖率取舍", "8、10", "阈值扫描与 100 格图", "已展示"),
+    ("域偏移与个人校准", "12、22、25", "静息归一化、12 秒校准", "已展示；讲稿点名“域偏移”"),
+    ("学习曲线 / 数据量", "25", "1 → 22 名训练者的 macro-F1", "已展示（只在结论页口述）"),
+    ("模型交付与监控", "23", "Docker、FastAPI、CI/CD、Kubernetes、/metrics", "已展示"),
+]
+# not on the slides; prepared one-line answers for questions (English, Chinese)
+ML_QA = [
+    ("为什么不用深度学习？",
+     "With 22 training people, the learning curve shows that more people helps far more than a bigger model, and our models train in seconds and run in under a millisecond per window.",
+     "只有 22 名训练者时，学习曲线显示增加人数远比换更大的模型有效；我们的模型几秒训练完，每窗推理不到一毫秒。"),
+    ("有没有过拟合？",
+     "We never chose anything on test people; the drop from 0.822 on validation to 0.773 on test is the honest cost of meeting new people.",
+     "我们从不在测试者上做任何选择；从验证 0.822 到测试 0.773 的下降，就是遇到新人的真实代价。"),
+    ("哪些特征最重要？",
+     "We answered this per channel rather than per feature: greedy selection keeps most of the score with four channels and loses a lot with two.",
+     "我们按通道而不是按单个特征回答：贪心选择显示 4 个通道保留了大部分分数，2 个通道明显下降。"),
+    ("结果稳定吗？",
+     "We report every held-out person separately, and for fatigue every person is tested once through cross-validation, so the spread is visible on the slides.",
+     "每名留出者都单独报告；疲劳通过交叉验证让每人都被测试一次，所以幻灯片上能直接看到人与人的差异。"),
+]
+
+
 @dataclass(frozen=True)
 class SlideText:
-    detail: str
-    english: str
-    chinese: str
+    detail: str   # how to explain the scene (Chinese, for the speaker)
+    english: str  # what to say on stage
+    chinese: str  # sentence-by-sentence translation of the English script
 
 
 SLIDE_TEXT = [
     # 1
     SlideText(
-        detail="标题里最重要的词是 new user。以初次佩戴辅助设备的人伸手握杯为例，让听众先判断研究是否关心换人后的表现。标题下的三个公开数据集和一台原型分别提供不同证据，后面会回到这个问题。",
-        english="Imagine using an assistive hand to pick up a cup for the first time. Could it recognise your grip if it had only seen other people practise? That is the question behind EMGInsight.",
-        chinese="想象你第一次用辅助手拿起杯子。如果它之前只见过别人练习，它能认出你的抓握动作吗？这就是 EMGInsight 要回答的问题。",
+        detail="标题里最重要的词是 new user。以初次佩戴辅助设备的人伸手握杯为例，让听众先判断研究是否关心换人后的表现。最后一句点明全场的评估原则：所有分数都来自模型没见过的人。",
+        english="Imagine using an assistive hand to pick up a cup for the first time. Could it recognise your grip if it had only seen other people practise? That is our question, so every score we show comes from people the model never saw.",
+        chinese="想象你第一次用辅助手拿起杯子。如果它之前只见过别人练习，它能认出你的抓握吗？这正是我们的问题，所以我们展示的每个分数都来自模型从未见过的人。",
     ),
     # 2
     SlideText(
         detail="从示意图沿神经、肌肉、电极读到右侧真实波形。让观众找出握拳开始时振幅增大的位置。这个例子说明皮肤表面能测到有用信息；同一幅度仍可能来自不同肌肉组合，所以后面要比较多个通道和特征。",
-        english="Look at the trace on the right. The signal is small at rest, then rises in bursts as the hand closes. Electrodes on the skin pick up electrical activity from nearby muscles. That visible change gives our models something to learn from.",
-        chinese="看右边的波形。静息时信号较小，手握紧时出现一阵阵更大的波动。皮肤上的电极记录附近肌肉的电活动。模型可以从这种看得见的变化中学习。",
+        english="Look at the trace on the right. The signal is small at rest, then rises in bursts as the hand closes. Electrodes on the skin pick up the summed electrical activity of nearby muscle fibres. Clenching makes it about eighteen times larger, and that change is what our models learn from.",
+        chinese="看右边的波形。静息时信号很小，手握紧时出现一阵阵更大的波动。皮肤上的电极记录附近肌纤维电活动的总和。握紧时信号约大十八倍，模型正是从这种变化中学习。",
     ),
     # 3
     SlideText(
-        detail="这页的波形是示意图。依次把动作、用力、疲劳与它们的标签配对：动作类别、连续传感器读数、自评等级。低成本设备的卡片提出另一层问题：通道减少后，原来用于区分动作的空间信息还剩下多少？",
-        english="A gesture is a category. Force is a number. Fatigue here is a rating the person gives us. Those three answers call for different models. Our device adds a fourth question: what can we still tell with just two electrodes?",
-        chinese="手势对应一个类别，指力对应一个数值，这里的疲劳程度由本人评分。三种答案需要不同的模型。自制设备又提出第四个问题：只用两个电极，还能辨别什么？",
+        detail="这页的波形是示意图。依次把动作、用力、疲劳与它们的标签配对，并说出对应的机器学习问题类型：类别 → 分类，数值 → 回归，自评等级 → 三级分类。低成本设备的卡片提出另一层问题：通道减少后，空间信息还剩多少。",
+        english="A gesture is a category, so this is classification. Force is a number, so this is regression. Fatigue here is a rating the person gives, a three-level classification. Our device adds a fourth question: what can two electrodes still tell us?",
+        chinese="手势是类别，所以是分类问题。指力是数值，所以是回归问题。这里的疲劳是本人给出的评分，是三级分类。自制设备再加一个问题：只用两个电极，还能告诉我们什么？",
     ),
     # 4
     SlideText(
-        detail="先横读四张数据卡，再看按人分组的图。公开数据各有自己的训练与评估对象，同一个人的不同窗口保持在同组。手势相邻窗口重叠一半；随机拆窗会让训练和测试看到相同采样点。自制设备只采了一人，因此评估单位改为轮次。",
-        english="We have gesture labels from 36 people, force readings from 44, and fatigue ratings from 13. Neighbouring windows can share half their samples, so we keep each person in one group. For our device, we recorded one person and tested on a separate round.",
-        chinese="手势数据有 36 人，指力数据有 44 人，疲劳评分有 13 人。相邻窗口可能共享一半采样点，所以同一人始终放在同一组。自制设备只记录了一人，我们用不同轮次做测试。",
+        detail="先横读四张数据卡，再看按人分组的点阵。重点解释泄漏：手势相邻窗口重叠一半，随机拆窗会让训练和测试看到相同采样点，分数虚高。自制设备只采了一人，因此评估单位改为轮次。",
+        english="We have gesture labels from 36 people, force readings from 44 and fatigue ratings from 13. Neighbouring windows share half their samples, so a random window split would leak the same person into training and test. We therefore split by person before cutting windows. For our device, we recorded one person and held out whole rounds.",
+        chinese="手势数据有 36 人，指力数据有 44 人，疲劳评分有 13 人。相邻窗口共享一半采样点，按窗口随机划分会让同一个人同时出现在训练和测试中，造成数据泄漏。因此我们先按人划分，再切窗口。自制设备只记录了一人，我们按整轮留出做测试。",
     ),
     # 5
     SlideText(
         detail="从社会价值卡片选一个完整场景：居家练习握杯时，动作给出意图，力提供用力反馈。用这两个可测量的输出解释受益者为什么在意跨人泛化。研究对象、标签和观察期尚不能证明患者康复效果。",
-        english="Think of someone practising a grip at home. Recognising the gesture could help an assistive hand respond. Estimating force could tell the user how hard they squeezed. We tested those signals; a patient study would be needed to establish a rehabilitation benefit.",
-        chinese="想一想在家练习抓握的人。识别手势可以帮助辅助手响应，估计指力可以告诉使用者握得有多用力。我们检验了这些信号；要确认康复效果，还需要患者研究。",
+        english="Think of someone practising a grip at home. Recognising the gesture could help an assistive hand respond. Estimating force could tell the user how hard they squeezed. We tested those signals; a patient study would still be needed to show a rehabilitation benefit.",
+        chinese="想一想在家练习抓握的人。识别手势可以帮助辅助手作出响应。估计指力可以告诉使用者握得有多用力。我们检验的是这些信号；要证明康复效果，还需要患者研究。",
     ),
     # 6
     SlideText(
-        detail="沿流程图先找输入质量检查，再看划分、特征、拟合、选型、评估与交付。用一个坏窗口解释为什么清洗会改变训练标签。下方模块复用图说明三项任务共享工程步骤，但每个任务仍有自己的目标、模型和基线。",
-        english="A window that starts with a fist and ends with a different gesture has no single clean label, so we leave it out of gesture training. Then we fit on training users, choose settings on validation users, and compare predictions with a baseline on held-out people.",
-        chinese="如果一个窗口从握拳开始，以另一个动作结束，就无法赋予它一个明确标签，于是我们把它排除在手势训练之外。随后用训练用户拟合，用验证用户选配置，最后在留出用户上与基线比较。",
+        detail="沿流程图先找输入质量检查，再看划分、特征、拟合、选型、评估与交付。用一个坏窗口解释为什么清洗会改变训练标签；强调标准化也是“拟合”，统计量只能来自训练者。下方模块复用图说明三项任务共享工程步骤。",
+        english="Every task runs through the same seven steps. A window that starts as a fist and ends as another gesture has no single label, so we drop it. Scaling statistics are learned on training people only. We fit on training people, choose settings on validation people, and compare with a baseline on held-out people.",
+        chinese="每个任务都经过同样的七个步骤。一个窗口如果从握拳开始、以另一个动作结束，就没有唯一标签，我们将其剔除。标准化所用的统计量只从训练者学习。我们在训练者上拟合，在验证者上选配置，最后在留出者上与基线比较。",
     ),
     # 7
     SlideText(
-        detail="先让观众看懂输入表：八行是电极，三列是 RMS、MAV 和 WL，前两列描述幅度，第三列累计相邻采样点的变化。再沿高亮路径读树的阈值判断。模型把各树叶节点的类别概率取平均；示例的高握拳分数只描述这个窗口。",
-        english="Follow this one window through the forest. Eight electrodes give us three features each: two measure signal size, and the third measures how much the waveform changes. We scale those 24 values using training data. Each tree tests feature thresholds, and averaging their class probabilities gives the highest score to a fist.",
-        chinese="跟着这个窗口看随机森林怎样判断。八个电极各产生三个特征：两个衡量信号幅度，第三个衡量波形变化。我们用训练数据的统计量缩放这 24 个值。每棵树按特征阈值判断，汇总各树的类别概率后，握拳得分最高。",
+        detail="先让观众看懂输入表：八行是电极，三列是 RMS、MAV 和 WL，前两列描述幅度，第三列累计相邻采样点的变化。再沿高亮路径读树的阈值判断。点出随机森林的原理：每棵树用不同的随机样本训练，平均后方差更小；示例的高握拳分数只描述这个窗口。",
+        english="Follow one window through the model. Eight electrodes give three features each: two measure signal size, the third measures how much the waveform changes. We standardise these 24 values with the mean and spread of the training people. Each tree splits on feature thresholds and is trained on a different random sample, so averaging a hundred trees reduces variance. Here 98 percent of the trees vote for a fist.",
+        chinese="跟着一个窗口走一遍模型。八个电极各产生三个特征：两个衡量信号幅度，第三个衡量波形变化。我们用训练者的均值和离散度把这 24 个值标准化。每棵树按特征阈值分裂，并在不同的随机样本上训练，因此平均一百棵树能降低方差。这里 98% 的树投给了握拳。",
     ),
     # 8
     SlideText(
-        detail="左图每点是一套候选配置；横向对比逻辑回归、近邻与森林。右侧上图显示阈值升高时覆盖率与准确率的取舍，右下图是在验证人群中逐步选择电极。这里 0.82 左右是验证分数；下一张结果页的 0.773 来自留出测试。",
-        english="Each dot is a candidate tested on the same seven validation users. Logistic regression draws linear boundaries, nearest neighbours uses similar examples, and the forest combines trees. The forest scored highest. We also chose when it should say “unknown”: raising the threshold makes it answer fewer windows.",
-        chinese="每个点都是在同一组七名验证用户上比较的一套方案。逻辑回归学习线性边界，近邻法参考相似样本，森林综合多棵树。森林得分最高。我们还选择了何时输出“未知”：阈值越高，模型回答的窗口越少。",
+        detail="这是“超参数调优”评分点，要说出具体调了什么：逻辑回归的 L2 强度 0.001 / 0.01、kNN 的 5 / 15 个近邻、森林的 20 / 100 棵树，各配两组特征。左图每点一个候选；右上阈值扫描说明覆盖率与准确率的取舍；右下贪心选通道。0.82 是验证分数，下一页的 0.773 才是测试分数。",
+        english="Here we tune hyperparameters on seven validation people only. We tried two regularisation strengths for logistic regression, five or fifteen neighbours for kNN, and twenty or a hundred trees, each with and without the waveform-length feature. All twelve scored between 0.785 and 0.822, and the hundred-tree forest won. On the same people we set the unknown threshold at 0.75 and ranked channels greedily.",
+        chinese="这里只用七名验证者调超参数。我们试了逻辑回归的两种正则化强度、kNN 的 5 或 15 个近邻、森林的 20 或 100 棵树，每种都比较有无波形长度特征。十二个候选都在 0.785 到 0.822 之间，100 棵树的森林最好。我们还在同一批人上把“未知”阈值定为 0.75，并用贪心法给通道排序。",
     ),
     # 9
     SlideText(
-        detail="两只手分别显示记录中的标签与冻结模型预测。沿时间轴看动作改变时两侧是否一致；每移动一窗，复用训练时确定的特征、缩放和模型参数。单段回放解释预测怎样生成，全体测试者的统计见下一页。",
-        english="Watch the two hands as participant nine changes gesture. One follows the recorded label; the other follows the frozen model. This replay shows what a single prediction looks like. The next page shows how often it worked across users.",
-        chinese="观察参与者 09 改变动作时的两只手。一只跟随记录标签，另一只跟随冻结模型。这段回放展示单次预测的样子，下一页看模型在不同用户上总体表现如何。",
+        detail="两只手分别显示记录中的标签与冻结模型预测。沿时间轴看动作改变时两侧是否一致；每移动一窗，复用训练时确定的特征、缩放和模型参数。图中耗时只是计算时间，不含收齐一窗信号的 200 ms。单段回放解释预测怎样生成，全体测试者的统计见下一页。",
+        english="Now the model is frozen and meets participant nine for the first time. One hand shows the recorded label, the other shows the prediction. Computing each prediction takes under a millisecond. The next page shows how often this works across users.",
+        chinese="现在模型已冻结，第一次遇到参与者 09。一只手显示记录的标签，另一只显示预测。每次预测的计算不到一毫秒。下一页看它在不同用户上总体表现如何。",
     ),
     # 10
     SlideText(
-        detail="读混淆矩阵时先找真实桡偏这一行，再沿行找到被预测为伸腕的 89 窗。逐人图展示个体差异。最后用 100 格图说明六类总体分、可回答窗口的比例、接受后的正确率分别使用不同分母。",
-        english="Macro-F1 gives each gesture equal weight. On seven unseen users we scored 0.773; always predicting rest scored 0.049. Here are 89 windows where radial deviation was called wrist extension. Now look at the grid: of every hundred known windows, we accept about 59. Roughly 94 percent of those accepted are correct.",
-        chinese="宏平均 F1 给每个手势相同权重。在七名留出用户上，模型得分为 0.773，总猜静息的基线为 0.049。看这里，有 89 个桡偏窗口被判成伸腕。再看方格：每一百个已知窗口约接受 59 个，在接受的窗口中约 94% 判对。",
+        detail="先用一句话定义 macro-F1：每个手势分别算精确率和召回率的调和平均，再对六类取平均，所以少见手势与常见手势权重相同。读混淆矩阵时先找真实桡偏这一行，再找被预测为伸腕的 89 窗。最后用 100 格图说明总体分、可回答窗口的比例、接受后的正确率分别使用不同分母。",
+        english="Macro-F1 balances precision and recall for each gesture and then averages the six, so rare gestures count as much as common ones. On seven unseen users we scored 0.773; always predicting rest scored 0.049. The highlighted cell shows 89 radial-deviation windows read as wrist extension, because these movements can activate similar forearm muscles. Now the grid: of every hundred known windows, we accept about 59. About 94 percent of those are correct; the rest get “unknown”, and the user can repeat the gesture.",
+        chinese="宏平均 F1 对每个手势平衡精确率与召回率，再对六类取平均，因此少见手势和常见手势同样重要。在七名未见过的用户上得分 0.773，总猜静息只有 0.049。高亮格中有 89 个桡偏窗口被判成伸腕，因为这两个动作可能激活相似的前臂肌肉。再看方格：每一百个已知窗口约接受 59 个。被接受的窗口约 94% 判对；其余输出“未知”，用户可以重做动作。",
     ),
     # 11
     SlideText(
-        detail="同一时间窗对应十个连续目标。输入是 24 路肌电的特征，参考答案是力传感器的实测读数。最初四秒建立个人静息参考；此后森林回归给出十个预测，最近五窗的平均让输出更平滑。读图时把输入肌电与监督用的力区分开。",
-        english="Now we want a number for each force sensor. We turn one window of 24 EMG channels into 72 features. A regression forest averages the force values learned in its leaves and produces ten estimates. We report them in the dataset’s sensor units.",
-        chinese="现在要为每个力传感器预测一个数值。一个窗口的 24 路肌电变成 72 个特征。回归森林汇总叶节点学到的力值，输出十个估计。单位沿用数据集的传感器刻度。",
+        detail="说明任务类型变了：同一时间窗对应十个连续目标，是多输出回归。输入是 24 路肌电的特征，参考答案是力传感器的实测读数。最初四秒建立个人静息参考；平滑只用当前和过去的窗口，避免用到未来信息。读图时把输入肌电与监督用的力区分开。",
+        english="Now the target is a number for each of ten force sensors, so this is multi-output regression. One 200-millisecond window of 24 channels becomes 72 features, divided by the person's own rest level and log-scaled. A regression forest averages the force values stored in its leaves. We then average the last five windows, using only the past.",
+        chinese="现在的目标是十个力传感器各一个数值，所以这是多输出回归。一个 200 毫秒、24 通道的窗口变成 72 个特征，先除以本人的静息水平再取对数。回归森林汇总叶节点中保存的力值。最后对最近五个窗口取平均，只用过去的数据。",
     ),
     # 12
     SlideText(
-        detail="从误差最高的原尺度向静息校准、五窗平滑依次读，纵轴 RMSE 越低越好。按本人静息作参考能部分抵消不同人电极增益的差异。五窗平均只看当前及过去的预测，稳住输出的同时也可能削弱短时峰值。",
-        english="Four seconds of rest gave each person a reference level. On validation users, that brought the forest’s error down from about 79 to 74. Averaging its five most recent predictions took it to about 72.",
-        chinese="四秒静息为每个人建立了参考水平。在验证用户上，这使森林的误差从约 79 降到 74。再平均最近五个预测，误差降到约 72。",
+        detail="72 个候选包括岭回归（α = 1 / 10 / 100）和随机森林（100 棵树），并比较三种特征尺度和三种平滑。从误差最高的原尺度向静息校准、五窗平滑依次读，纵轴 RMSE 越低越好。按本人静息作参考能部分抵消不同人电极增益的差异，这是对“人与人差异”的第一种处理。",
+        english="We compared 72 candidates on nine validation people, including ridge regression and forests. Four seconds of rest gave each person a reference level and cut the error from about 79 to 74. Averaging the last five predictions took it to about 72.",
+        chinese="我们在九名验证者上比较了 72 个候选，包括岭回归和随机森林。四秒静息为每个人提供参考水平，把误差从约 79 降到 74。再平均最近五个预测，误差降到约 72。",
     ),
     # 13
     SlideText(
-        detail="沿一次按压的横轴从起力读到峰顶，对比实测和预测曲线。接着将这个例子与九人汇总分开：总体平均 RMSE 与训练均值基线同单位，可比较误差大小。峰值低估是失效形式，不能仅凭图形相似就说绝对力值准确。",
-        english="Both curves rise when the person starts pressing, but look at the peak: the model undershoots it. RMSE penalises large misses more heavily. Across nine held-out users, average RMSE fell from 83.5 for the training-mean baseline to 73.2. All nine improved against that baseline.",
-        chinese="两条曲线在开始按压时都上升，但看峰顶，模型低估了。RMSE 对大误差的惩罚更重。在九名留出用户上，平均 RMSE 从训练均值基线的 83.5 降到 73.2，九人都优于该基线。",
+        detail="沿一次按压的横轴从起力读到峰顶，对比实测和预测曲线。一句话解释 RMSE：误差先平方再平均，大误差被放大。总体 RMSE 与训练均值基线同单位，可比较误差大小。峰值低估是失效形式，不能仅凭图形相似就说绝对力值准确。",
+        english="Both curves rise when the person starts pressing, but the model undershoots the peak. RMSE squares each error, so large misses count more. Across nine held-out users, RMSE fell from 83.5 for always predicting the training mean to 73.2. All nine beat that baseline, so the model tracks timing better than size.",
+        chinese="开始按压时两条曲线都上升，但模型低估了峰值。RMSE 先把误差平方，所以大误差影响更大。在九名留出用户上，RMSE 从总猜训练均值的 83.5 降到 73.2。九人都优于这个基线，说明模型抓时机比抓幅度更好。",
     ),
     # 14
     SlideText(
-        detail="先比较各个传感器的 R²，看哪些目标的波动能被解释；再看三档结果。连续回归按数值误差拟合，小误差若落在阈值两侧也会错档。直接用静息、轻、重作标签可以改变学习目标。分档评分和前页连续误差不能直接互比。",
-        english="Sensors seven to ten were easier to predict. Could we give useful feedback in three levels: rest, light and heavy? Turning our continuous estimates into levels gave a macro-F1 of 0.376. Training a classifier for those levels directly raised it to 0.511. Light force remained the hardest to recognise.",
-        chinese="第七到第十路传感器较容易预测。能否用静息、轻、重三档给反馈？把连续预测换算成档位，宏平均 F1 是 0.376。直接针对这三个档位训练分类器，提高到 0.511。轻档仍最难识别。",
+        detail="先定义 R²：被解释的方差比例，0 等于总猜均值。比较各传感器的 R²，看哪些目标能被跟踪；再看三档结果。回归会向均值收缩，小误差若落在阈值两侧也会错档；直接用静息、轻、重作标签并做类别平衡，改变了学习目标。分档评分和前页连续误差不能直接互比。",
+        english="R squared is the share of each sensor's variation we explain; zero means no better than the mean. Sensors seven to ten reached about 0.4, while the others stayed below 0.2. Regression also shrinks towards the mean, so it rarely reaches heavy force. We reframed the task as three levels and trained a class-balanced forest directly: macro-F1 rose from 0.376 to 0.511.",
+        chinese="R² 是每个传感器的变化中被解释的比例，0 表示不比总猜均值好。第七到第十路约为 0.4，其余低于 0.2。回归还会向均值收缩，所以很少预测到重力档。我们把任务改成三档，直接训练类别平衡的森林：宏平均 F1 从 0.376 升到 0.511。",
     ),
     # 15
     SlideText(
-        detail="沿同一运动试验的时序图读：每点对应四秒窗，中位频率描述一半频谱功率位于哪一频率以下。四肌各提五个量，再描述近期水平、与起点的差值和变化趋势，共 60 个输入。三级标签来自本人自评；本协议只允许预测维持或上升。",
-        english="Each dot covers four seconds. One feature is median frequency, the point that splits the signal’s spectral power in half. Across four muscles we track recent levels, changes from the start, and trends. A class-balanced logistic model uses these features to estimate the person’s three fatigue ratings.",
-        chinese="每个点覆盖四秒。一个特征是中位频率，即把信号频谱功率分成两半的频率。对四块肌肉，我们跟踪近期水平、相对起点的变化和趋势。类别平衡的逻辑回归用这些特征估计参与者的三级疲劳自评。",
+        detail="沿同一运动试验的时序图读：每点对应四秒窗，中位频率是把频谱功率分成两半的频率。四肌各提五个量，再描述近期水平、与起点的差值和变化趋势，共 60 个输入，全部只用过去的数据。三级标签来自本人自评；本协议只允许预测维持或上升，这是把领域知识写进模型的约束。",
+        english="Each dot covers four seconds. Median frequency splits the signal's power in half, and it drops as muscle fibres tire. For four muscles we track recent levels, change from the first ten seconds, and the trend, giving 60 inputs. A class-balanced logistic regression turns them into three probabilities, and the predicted level is never allowed to go down.",
+        chinese="每个点覆盖四秒。中位频率把信号功率分成两半，肌纤维疲劳时它会下降。对四块肌肉，我们跟踪近期水平、相对前十秒的变化和趋势，共 60 个输入。类别平衡的逻辑回归把它们变成三个概率，并且预测的等级不允许下降。",
     ),
     # 16
     SlideText(
-        detail="区分两层选择：先在每一外折的训练人群中留下三人比较配置，选好后用该折所有训练人重拟合，最后才预测外层留出者。四轮结束，每人贡献一次外层预测。这个设计缓解固定测试只选到两人的偶然性。",
-        english="Only thirteen people took part, so we rotated who was held out. In each outer fold, other people handled model selection. We then refitted and predicted the held-out group. Everyone received one out-of-sample evaluation.",
-        chinese="只有十三人参加，因此轮流留出不同的人。每一外折都用其他人的数据选模型，然后重新拟合并预测留出组。每个人都获得一次样本外评估。",
+        detail="区分两层选择：外层每折留出一组人做测试；内层在剩余者中再留三人比较配置，选好后用该折所有训练人重拟合，最后才预测外层留出者。这样测试者从不参与选型（避免选择偏差），四轮结束每人贡献一次外层预测，缓解固定测试只有两人的偶然性。",
+        english="Only thirteen people took part, so one fixed test split would depend on luck. We used nested cross-validation: inside each fold, other people choose the model. Everyone is tested exactly once.",
+        chinese="只有十三人参加，固定一次测试划分会受运气影响。我们用了嵌套交叉验证：每一折内部由其他人来选模型。每个人恰好被测试一次。",
     ),
     # 17
     SlideText(
-        detail="先读跨 13 人四折合并的两个分数，再看单场时间线。即使某参与者的肌电模型比时长模型更接近自评，也不会推翻总体排序。仅输入时间是强对照，因为持续运动协议本身使疲劳随时间上升。",
-        english="Which would you trust to predict fatigue: four muscle signals or a clock? Across thirteen people, EMG scored 0.496 macro-F1. Elapsed time alone scored 0.526. In these uninterrupted exercise trials, knowing how long someone had exercised was already a strong predictor.",
-        chinese="你觉得四路肌电和计时器哪个更能预测疲劳？在十三人上，肌电宏平均 F1 为 0.496，只看时长为 0.526。在这些持续运动的试验中，仅知道一个人运动了多久，就已经具有较强预测力。",
+        detail="先读跨 13 人四折合并的两个分数，再看单场时间线。即使某参与者的肌电模型比时长模型更接近自评，也不会推翻总体排序。仅输入时间是强基线，因为持续运动协议本身使疲劳随时间上升；只和多数类比，这个结果会被误判为成功。",
+        english="Which would you trust to predict fatigue: four muscle signals or a clock? Across thirteen people, EMG scored 0.496 macro-F1. Elapsed time alone scored 0.526. In these non-stop exercise trials, time already predicts fatigue well, so we report this as a negative result.",
+        chinese="预测疲劳，你会更相信四路肌电还是一个计时器？在十三人上，肌电的宏平均 F1 为 0.496。只看运动时长为 0.526。在这些不间断的运动试验中，时长本身就能较好地预测疲劳，所以我们把它作为负面结果如实报告。",
     ),
     # 18
     SlideText(
-        detail="从真实处于过渡期的窗口出发读召回率，22% 意味着约五次只识别出一次。再指向过渡被判为已累的格子。模型按时间取累计最大等级，因此过早报累会持续；加入休息与不同负荷才能检验对恢复的适用性。",
-        english="When someone reported starting to tire, we caught that transition only about one time in five. We often called them tired already. A better test would include rest and different loads, so two people at the same minute could feel quite different.",
-        chinese="当参与者报告刚开始累时，我们大约五次只能识别出一次过渡，模型经常已经判为疲劳。更好的测试应加入休息和不同负荷，让运动到同一分钟的人也可能有不同感受。",
+        detail="先定义召回率：真实为某类的窗口中被找出的比例。从真实处于过渡期的一行读，22% 意味着约五次只识别出一次；再指向过渡被判为已累的格子。模型按时间取累计最大等级，过早报累会持续。时间与疲劳同步上升是混杂因素，加入休息与不同负荷才能把两者分开。",
+        english="Recall asks: of the windows that truly were the transition, how many did we catch? Only about one in five. We often called people tired too early. A better dataset would add rest and different loads, so that time and fatigue stop moving together.",
+        chinese="召回率问的是：真正处于过渡期的窗口中，我们识别出了多少？只有约五分之一。模型常常过早判为疲劳。更好的数据应加入休息和不同负荷，让时长和疲劳不再同步变化。",
     ),
     # 19
     SlideText(
-        detail="先用视频交代谁操作、怎样记录，再对照前臂电极位置图。设备以 2,000 Hz 采两路电压；贴放参考了公开数据的 28 种两位置组合。国际公开数据选位置、自制设备重新采样这两件事要分别说明，才能讲清原创工作和证据来源。",
-        english="Here is the recorder we built. One electrode channel sits on the palm side of the forearm, the other on the back. We chose those positions after comparing 28 pairs on public data. Watch the guided recording: our device samples both channels while a volunteer performs four gestures.",
-        chinese="这是我们搭建的采集器。一路电极在前臂掌侧，另一路在背侧。我们比较公开数据中的 28 对位置后选定了这两个位置。请看引导采集视频：一名志愿者完成四种动作时，设备同步记录两路信号。",
+        detail="先用视频交代谁操作、怎样记录，再对照前臂电极位置图。设备以 2,000 Hz 采两路电压；贴放参考了公开数据的 28 种两位置组合，这相当于在硬件层面做“特征（传感器）选择”。国际公开数据选位置、自制设备重新采样这两件事要分别说明，才能讲清原创工作和证据来源。",
+        english="Here is the recorder we built: an ESP32 board with a two-channel chip, sampling two thousand times a second. One electrode sits on the palm side of the forearm, the other on the back. We chose those positions by comparing all 28 pairs on public data. Watch the guided recording while a volunteer performs four gestures.",
+        chinese="这是我们搭建的采集器：ESP32 主板加双通道芯片，每秒采样两千次。一个电极在前臂掌侧，另一个在背侧。这两个位置是比较公开数据中全部 28 对组合后选定的。请看引导采集：一名志愿者完成四种动作。",
     ),
     # 20
     SlideText(
-        detail="散点是一窗，颜色是动作；沿点群中心、类内散布和分类边界依次读。LDA 假定各类共享协方差，估计每类中心后得到线性边界。屏上演示一折、两维 log RMS；正式分数来自两路各三特征、五次完整留轮测试。",
-        english="Each dot is one window. Linear discriminant analysis learns a centre for each gesture and a shared pattern of spread. Together they give us straight decision boundaries. We draw two features here so you can see the errors. The reported score uses six features and rotates the held-out round through all five rounds.",
-        chinese="每个点是一个窗口。线性判别分析学习每种手势的中心，并估计共同的类内散布，由此得到直线决策边界。图中用两个特征，方便看错分。正式分数使用六个特征，五轮依次各留出一次。",
+        detail="散点是一窗，颜色是动作；沿点群中心、类内散布和分类边界依次读。LDA 假定各类共享协方差，估计每类中心后得到线性边界；参数少、偏差大一些但方差小，适合只有几分钟的个人数据。屏上演示一折、两维 log RMS；正式分数来自两路各三特征、五次完整留轮测试。",
+        english="Each dot is one window. Linear discriminant analysis learns one centre per gesture and one shared spread. That gives straight boundaries with few parameters, which suits a small personal dataset. We draw two features so you can see the errors. The reported score uses six features and holds out each of the five rounds in turn.",
+        chinese="每个点是一个窗口。线性判别分析为每个手势学习一个中心，并学习一个共同的散布。这样得到直线边界且参数很少，适合个人的小数据集。图中只画两个特征，方便看错分。正式分数使用六个特征，五轮依次各留出一次。",
     ),
     # 21
     SlideText(
-        detail="先讲 85.8% 的分母是一人四动作的留轮窗口。对照两路静息波形，掌侧噪声更高；再比较通道消融，去掉掌侧后为 86.9%。这些发现共同支持改进接触的实验假设。要确认因果，应在同一人上改变贴放或接触条件后复测。",
-        english="We reached 85.8 percent accuracy across held-out rounds for one volunteer. Wrist flexion was the hardest gesture. The palm-side channel had about eighteen times the resting amplitude of the other channel. Using the back channel alone gave 86.9 percent. That points to a specific follow-up: improve electrode contact and repeat the same test.",
-        chinese="在同一名志愿者的留出轮次上，准确率为 85.8%，屈腕最难识别。掌侧通道的静息幅度约为另一路的十八倍。只用背侧通道，准确率为 86.9%。据此可以做一个具体的后续实验：改善电极接触，再重复同样的测试。",
+        detail="先讲 85.8% 的分母是一人四动作的留轮窗口。对照两路静息波形，掌侧噪声更高；再比较通道消融，只用背侧为 86.9%；换成随机森林也只高约一个百分点。这些发现共同支持“改进接触”的假设；要确认因果，应在同一人上改变贴放或接触条件后复测。",
+        english="Across held-out rounds, one volunteer reached 85.8 percent on four gestures. Wrist flexion was the hardest. The palm-side channel was about eighteen times noisier at rest and picked up heartbeat spikes. Using the back channel alone gave 86.9 percent, and a random forest gained only about one point over LDA. So the bottleneck is the electrode, not the model, and the next test is better contact on the same person.",
+        chinese="在留出的轮次上，一名志愿者四个动作的准确率为 85.8%。屈腕最难识别。掌侧通道静息噪声约大十八倍，还混入了心跳尖峰。只用背侧通道为 86.9%，随机森林也只比 LDA 高约一个百分点。所以瓶颈在电极而不在模型，下一步是在同一人身上改善接触后复测。",
     ),
     # 22
     SlideText(
-        detail="先读代表 35 名 UCI 真人的系列：直接迁移与仅用本人一轮带标签训练相差约 11 个百分点；这 12 秒是四个动作各三秒的标注时间。再读设备系列和 S01 标记，交代一名实测、五个模拟样本。两组的平均值分别解读。",
-        english="What happens when the person changes? For 35 public-data users, a model trained on other people averaged 78.4 percent accuracy. Training on one personal round reached 89.8 percent. That round is four gestures, three seconds each. The device series is a separate check: one measured user and five simulated profiles derived from that recording.",
-        chinese="换一个人会怎样？在 35 名公开数据用户上，用他人数据训练的模型平均准确率为 78.4%；只用本人一轮训练时达到 89.8%。一轮为四个动作、每个三秒。设备系列是单独的流程检验，包含一名实测者和从其记录生成的五个模拟样本。",
+        detail="先读代表 35 名 UCI 真人的系列：直接迁移与仅用本人一轮带标签训练相差约 11 个百分点，这是人与人之间的域偏移；这 12 秒是四个动作各三秒的标注时间。再读设备系列和 S01 标记，交代一名实测、五个模拟样本，必须说 simulated。两组的平均值分别解读。",
+        english="What happens when the person changes? For 35 public-data users, a model trained on other people averaged 78.4 percent. Training on one personal round reached 89.8 percent. That round is four gestures of three seconds each, twelve seconds in total. This gap is domain shift between people, and calibration is the cheapest fix. The device series is only a pipeline check: one measured user and five simulated profiles derived from that recording.",
+        chinese="换一个人会怎样？在 35 名公开数据用户上，用他人数据训练的模型平均为 78.4%。只用本人一轮数据训练达到 89.8%。一轮是四个动作、每个三秒，共十二秒。这个差距是人与人之间的域偏移，而校准是最便宜的解决办法。设备系列只是流程检验：一名实测用户，加上从其记录生成的五个模拟样本。",
     ),
     # 23
     SlideText(
-        detail="从自制双通道设备切换到 UCI 八通道 API，指明现场上传的是哪一种输入。先让评委点击 Execute，再解释 JSON：50 是所有窗口数，31 是能用一致的已知标签评分的窗口数。只报屏幕实际返回的结果；页底的流水线用来说明相同模型如何交付。",
-        english="This is our eight-channel gesture API. Please press Execute. Here are the results: 50 windows processed, and all 31 labelled windows classified correctly on this short clip. We also tested the container through a Kubernetes Service.",
-        chinese="这是八通道手势 API。请点击 Execute。结果出来了：处理了 50 个窗口，这段短记录中的 31 个可评分窗口都判对了。我们也通过 Kubernetes Service 测过这个容器。",
+        detail="本页讲“怎样复现一次预测”，不做现场操作。按卡片从左到右：输入是哪个文件、用哪两条命令运行、返回了什么。说清两个分母：50 是全部窗口，31 是有一致已知标签、可以评分的窗口；这段短记录的 31/31 不代表总体，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 页面提前打开，留到问答时演示。",
+        english="To reproduce a prediction, take this file: five seconds of raw EMG from test participant nine, resting then making a fist. Start our Docker image and send the file to the gesture endpoint. It returns one answer per window: 50 windows, and all 31 labelled ones are correct on this short clip. Behind it, every push runs our tests, smoke-tests the image and deploys it to a test Kubernetes cluster.",
+        chinese="要复现一次预测，用这个文件：测试参与者 09 的五秒原始肌电，先静息再握拳。启动我们的 Docker 镜像，把文件发送到手势接口。它为每个窗口返回一个答案：共 50 个窗口，这段短记录中 31 个有标签的窗口全部判对。在背后，每次推送都会运行测试、对镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
     ),
     # 24
     SlideText(
         detail="两张主卡各对应尚未完成的证据：疲劳模型未超越时间基线，设备还缺独立新使用者验证。把它们与下面四项已完成目标区别开。这页只有九秒，只报两项边界，具体数值留到问答。",
-        english="Two limits remain: the clock wins on fatigue, and we have tested our device on one person.",
-        chinese="还有两项局限：预测疲劳时计时器表现更好，自制设备目前只在一人身上做过实测。",
+        english="Two limits remain: the clock wins on fatigue, and our device was tested on one person.",
+        chinese="还有两项局限：疲劳上计时器更好，自制设备只在一人身上实测过。",
     ),
     # 25
     SlideText(
-        detail="学习曲线横轴是训练人数，纵轴是固定验证人群的手势 macro-F1。多次抽不同训练者得到的散点显示少人时结果波动大。顺着三条总结从训练人群讲到个人校准，最后回到疲劳实验为什么需要时长基线。",
-        english="The biggest early gain came from training on more people. Personal calibration helped with new users. And the clock taught us to test every result against a meaningful baseline.",
-        chinese="训练初期最大的提升来自加入更多使用者。个人校准有助于适应新用户。计时器的结果也提醒我们，要给每项结果找一个有意义的对照。",
+        detail="三条结论各对应一个机器学习教训：学习曲线（横轴训练人数，纵轴验证 macro-F1）说明数据量比调参重要；个人归一化与校准对应域偏移；时长基线说明评估要选对对照。少人时散点波动大，说明结论要按人看。",
+        english="First, more training people beat more tuning. Second, per-person calibration is the cheapest gain. Third, always test against a meaningful baseline.",
+        chinese="第一，增加训练人数比多调参更有效。第二，按人校准是最便宜的提升。第三，永远要和有意义的基线比较。",
     ),
     # 26
     SlideText(
-        detail="结束页给出仓库、项目全览和自动化记录三个入口。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 Actions 记录。七秒内完成致谢，给问答留足两分钟。",
+        detail="结束页给出仓库、项目全览和自动化记录三个入口。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 Actions 记录或预开的 Swagger。七秒内完成致谢，给问答留足两分钟。",
         english="Thank you. What would you like to ask?",
         chinese="谢谢大家。各位有什么想问的吗？",
     ),
 ]
 
-# what to get across on each scene (Chinese key points for the speaker)
-POINTS = {
-    1: ["开口直接请大家想象第一次戴上传感器的人", "标题即问题：Can muscle signals reveal what a new user is doing?", "成员姓名留在屏幕上，不逐一念；范围：三个公开数据集 + 一台自制双通道设备"],
-    2: ["大脑 → 运动神经元 → 肌纤维放电收缩", "第 2 步：每次放电是微小电脉冲，皮肤电极记录总和 = 表面肌电；右侧是真实前臂记录", "第 3 步：越用力信号越大，放松约 15 µV、握紧约 270 µV（约 18 倍）；用于假手、康复、手势控制"],
-    3: ["概念页（示意，不是数据）：同一组肌肉在不同情况下表现不同", "哪个手势——用到的前臂肌肉不同；多大力——越用力信号越大", "第 2 步：多累——肩部疲劳后放电变慢；便宜设备——两个传感器代替八个"],
-    4: ["四张卡变成四份数据：UCI 手势 36 人 8 通道；putEMG-Force 44 人；Zenodo 疲劳 13 人；自制设备 2 通道", "第 2 步：先按人划分，不按窗口：手势 22/7/7、指力 26/9/9；疲劳最终用交叉验证每人测一次；设备每次留出一轮"],
-    5: ["社会价值：中风后握持助力、免接触操控、低成本假手、居家康复、预防劳损", "第 2 步：贡献是证据和开放工具，不是产品"],
-    6: ["七个阶段：从原始记录到可复跑的模型", "第 2 步：做成一个 Python 包，绿色是公共模块（划分、特征、标准化、分类器、基线、带 SHA-256 的保存）", "第 3 步：后面的任务复用前面的：指力复用 6/7，疲劳加频率特征，设备复用手势代码"],
-    7: ["标题 How the forest recognises a fist：沿着图讲验证参与者 18 的一个窗口——八路信号变成 24 个数（公式留在屏幕上，不念）", "第 2 步：每个数按 22 名训练者的均值和离散度缩放，防止泄漏", "第 3 步：100 棵树分别投票，98% 投给握拳 → 预测握拳"],
-    8: ["手势·选择：只用 7 名验证者，12 个候选都在 0.78–0.83，模型差别小", "第 2 步：验证集定“未知”阈值 0.75", "第 3 步：贪心选通道：4 路 0.76、8 路 0.82、2 路 0.58；到这里才冻结"],
-    9: ["冻结模型第一次见到测试者 09：逐窗口走同一条流水线，不到 1 毫秒", "两只手：真实动作与预测，与网页实验台一致——这是“模型演示”评分项"],
-    10: ["7 名留出参与者：macro-F1 0.773 vs 多数类 0.049；先指高亮格：桡偏被判成伸腕 89 次（共用前臂肌肉）", "第 2 步：每人都优于基线，但差异大——难点在人", "第 3 步：方格图——每 100 个已知手势窗口约接受 59 个，接受部分 93.6% 正确，其余答“未知”请用户重做"],
-    11: ["指力·训练：10 输出回归，26 人；特征除以本人开头 4 秒静息、取对数、标准化 → 72 个输入 → 随机森林", "第 2 步：最近 5 个窗口取平均"],
-    12: ["标题即选择：Four seconds of rest improved force estimates；72 个候选只在副标题", "口播一个动作：每人先静息 4 秒，模型以本人静息信号为参照，验证误差 79.4 → 73.9", "第 2 步：再取最近 5 窗平均 71.7，冻结"],
-    13: ["指力段第一张结果图：放大测试参与者 46（9 人中位）的一次按压；Measured / Predicted 直接标在线旁，圈出偏低的峰（约低 26%）", "第 2 步：测试 RMSE 73.2 vs 训练均值 83.5", "第 3 步：9 名测试者全部优于基线；要观众记住“跟得上时机，但峰值偏低”"],
-    14: ["误差分析：逐传感器 R²——7–10 号 0.36–0.47，1–6 号低于 0.18；平均数掩盖了差异", "第 2 步：任务重构——静息/轻/重三档：回归后分档 0.376（回归向均值收缩），直接训练类别平衡森林 0.511，多数类 0.230"],
-    15: ["疲劳·训练：3 类自评疲劳，四块肌肉，每 4 秒窗口 5 个特征；中位频率下降是疲劳信号", "第 2 步：减去本场开头 10 秒作个人基线 + 30 秒趋势 = 60 个输入；这里下降约 18 Hz", "第 3 步：类别平衡逻辑回归 → 3 个概率 → 按时间取累计最大（这些运动试验中记录的自评从未下降）"],
-    16: ["疲劳·选择：8 训练 / 3 验证，9 个候选（3 种输入 × 3 个模型），四路肌电下逻辑回归最好", "第 2 步：嵌套 4 折交叉验证：每人测一次，每折内重做选型"],
-    17: ["先亮总体对照（13 人，macro-F1）：只看运动时长 0.526 &gt; 四路肌电 0.496（第二版由 0.388 提升而来）——如实报告负面结果", "第 2 步：单场为何不同：参与者 10 后半场报告疲劳，肌电抓到了，计时模型始终没判出“疲劳”；平均下来仍是计时更好"],
-    18: ["与第 17 页连讲。记住一个数：过渡期召回率 22%；指混淆矩阵：受试者报告“开始累”时，模型常已判为“累”（约一半）", "第 2 步：逐人只有 4/13 人肌电胜过时长，因为这些试验里疲劳随时间上升；下一轮加入休息与恢复阶段，让时长与疲劳分开"],
-    19: ["自制设备：ESP32-S3 + ADS1292R，2 通道 2000 Hz；播放视频", "第 2 步：28 种两电极组合最好 89.8%、最差 77%；上位机引导采集"],
-    20: ["5 轮 × 4 个动作，每点一个窗口，前 4 轮训练", "第 2 步：LDA：每类一个均值 + 共享协方差 → 直线边界，毫秒级训练", "第 3 步：第 5 轮测试，红圈是错判；2 特征 70%，6 特征 85.8%"],
-    21: ["一名组员（唯一实测用户）、干电极、四类 85.8%", "第 2 步：掌侧噪声 18 倍并混入心电；只用背侧 86.9%", "第 3 步：瓶颈在电极，不在模型"],
-    22: ["35 名 UCI 受试者同两位置：不校准 78.4% → 12 秒校准约 90%（域偏移）", "第 2 步：本设备 6 人队列 = 1 名实测（S01，黄色菱形）+ 5 名仿真（必须说 simulated）：不校准 52%、S01 45%；校准一轮后 90%、84%；建议：先校准"],
-    23: ["课前启动容器，打开 /docs，展开 POST /gesture/predict-file，点击 Try it out，预选 uci_p09_rest_fist.txt。", "现场 0–10 秒打开已选好文件的 Swagger 并请评委点 Execute；10–30 秒解释 50 个窗和 31 个可评分窗；30–40 秒回到第 23 页点明部署。", "接口等待超过 10 秒时切到预开的网页实验台模拟，请评委从静息切至握拳，说明模板输入、浏览器推理；改报屏幕实际输出。"],
-    24: ["上排两张大卡只讲两项部分完成——疲劳模型仍低于时间基线（柱图），设备目前完成单人实测 85.8%；下排四项已完成仅作备查，不念"],
-    25: ["多采人比多调参有效", "按人归一化 / 校准最便宜", "选对基线会改变结论"],
-    26: ["全部开放；致谢，进入提问", "三个胶囊可点击：GitHub 仓库、网页实验台（项目全览）、GitHub Actions；提问时打开「项目全览」，按主题或搜索关键词调出对应图表、报告章节与代码"],
+# what appears on screen at each key press (one entry per animation step of the scene)
+SCREEN = {
+    1: ["标题页：问题 Can muscle signals reveal what a new user is doing? 下方一行交代范围——经典机器学习、三类任务（手势、指力、疲劳）、只在模型没见过的人上评分，外加一台自制双通道设备；背景是一段滚动的真实肌电。成员姓名留在屏幕上，不逐一念。"],
+    2: ["左侧示意第 1 条：大脑经运动神经元发出指令；右侧出现一个前臂电极的真实记录，静息段平稳。",
+        "第 2 条：肌纤维放电，微小电脉冲传到皮肤，电极记录的是总和；波形在握拳时变成一阵阵大幅波动。",
+        "第 3 条与柱图：用力越大，参与的运动单位越多、放电越快；同一电极 RMS 放松约 15 µV、握紧约 270 µV，约 18 倍。结论句：EMG 反映肌肉用力程度。"],
+    3: ["示意页（不是数据）：同一组肌肉在不同情境下留下不同“指纹”。先出现两张卡：哪个手势（不同前臂肌肉参与 → 分类）、多大力（信号随用力增大 → 回归）。",
+        "再出现两张卡：多累（疲劳后频谱向低频移动 → 三级自评）、便宜设备（两个电极代替八个）。底部列出我们看的量：幅度、波形变化、频率。"],
+    4: ["四张数据卡：UCI 手势 36 人、8 通道、6 类分类；putEMG-Force 44 人、24 通道、10 路回归；Zenodo 疲劳 13 人、4 块肌肉、3 级分类；自制设备 1 名志愿者、2 通道、4 类 LDA。每个点代表一个人。",
+        "点按颜色分为训练 / 验证 / 测试：手势 22/7/7，指力 26/9/9，疲劳 8/3/2 后再做 4 折交叉验证（每人测一次），设备每次留出一轮。底部结论：先按人划分再切窗口，测试者从不参与训练和选型。"],
+    5: ["社会价值卡片：中风后握持助力、免接触操控、低成本假手、居家康复、预防劳损，各自对应受益人群。",
+        "用途标签亮起，底部强调：贡献是证据和开放工具——模型在新人身上还剩多少效果、低成本设备需要多少校准、任何人都能复现的代码——不是产品。"],
+    6: ["七个阶段依次亮起：原始记录检查 → 按人划分（防泄漏）→ 只在一段记录内切窗口 → 逐通道 RMS/MAV/WL 特征 → 模型搜索（LR、kNN、RF、Ridge、ExtraTrees）→ 留出者对比基线 → 交付（模型卡、Docker）。",
+        "同一流程做成 Python 包 src/emginsight：绿色是只写一次、多个任务共用的模块（划分、特征、标准化、分类器、基线、带 SHA-256 的模型保存），其余按数据集编写或直接用 scikit-learn。",
+        "复用矩阵：● 共用模块、○ 自有代码——指力复用划分和特征，疲劳加入频域特征，设备复用手势代码。"],
+    7: ["验证参与者 18 的一个握拳窗口：8 通道 × 200 个采样点的原始波形，同一幅度刻度，响的通道看起来就大。",
+        "变成 24 个特征（每通道 RMS、MAV、WL），按 z = (x − μ训练) / σ训练 标准化；μ、σ 只来自 22 名训练者。颜色表示高于或低于训练均值。",
+        "100 棵树中的一棵：沿高亮路径按特征阈值走到叶节点；全森林平均类别概率，握拳约 98%，与真实标签一致。"],
+    8: ["左图：12 个候选 = 3 种模型 × 2 组超参数 × 2 组特征，纵轴验证 macro-F1，全部落在 0.785–0.822；100 棵树 + 24 个特征的森林最高。",
+        "右上：“未知”阈值扫描——阈值越高，被回答的真实手势越少、被接受部分越准；按含“未知”的 macro-F1 选 0.75。",
+        "右下：贪心通道选择——每次加入让验证分数提升最多的通道：2 路 0.58、4 路 0.76、8 路 0.82。到这里配置才冻结，测试者仍未使用。"],
+    9: ["冻结模型首次处理留出参与者 09：左侧 8 通道肌电滚动，绿框是当前窗口；中间是 6 类概率条；右侧两只手——TRUE 跟随记录标签，PREDICTED 跟随模型。与网页实验台的回放一致，是“模型演示”评分项的主要证据。"],
+    10: ["左：留出者混淆矩阵（行 = 真实动作），高亮格为 89 个桡偏窗口被判成伸腕。",
+         "中：测试 macro-F1 0.773 对多数类 0.049；逐人哑铃图显示 7 人都高于基线，但人与人差距大。",
+         "右：100 格图——阈值 0.75 下，每 100 个已知手势窗口约 55 个接受且正确、4 个接受但错、41 个回答“未知”；接受部分 93.6% 正确。"],
+    11: ["参与者 46 的一个 200 ms 窗口（1024 个采样点）沿五步流水线：EMG 的 RMS/MAV/WL → 除以本人开头 4 秒静息并取对数 → 用训练者 μ、σ 标准化 → 随机森林（24 通道 × 3 = 72 个输入，100 棵树）→ 平滑。",
+         "右侧：这一窗的 10 路力输出与实测对比；下方 FORCE_7 曲线对比森林原始输出与最近 5 窗平均——更稳，但峰值会被削弱。"],
+    12: ["72 个候选 = 3 种尺度 × 2 组特征 × 4 个模型 × 3 种平滑，纵轴验证 RMSE（越低越好）；实线随机森林、虚线最佳岭回归，从原始尺度 → 对数 → 除以本人静息逐步下降。",
+         "右侧阶梯：79.4 → 73.9（静息校准）→ 71.7（5 窗平均），以及冻结配置卡：除以前 4 秒静息并取对数、RMS + MAV + WL、100 棵树的随机森林、最近 5 窗平均。"],
+    13: ["上方是整段测试记录缩略图，框出放大的一次按压；主图是测试参与者 46（9 人中位）的 FORCE_7：实测与预测起落时机一致，峰值约低 26%。",
+         "测试 RMSE 73.2，对比总猜训练均值的 83.5（同为 putEMG 原始单位，不是牛顿）。",
+         "逐人图：9 名留出者全部优于基线。要观众记住“时机跟得上，峰值偏低”。"],
+    14: ["逐传感器测试 R²：FORCE_7–10 为 0.36–0.47（能跟踪），FORCE_1–6 低于 0.18（几乎跟不上）；训练均值基线约为 0。平均值掩盖了这种差异。",
+         "任务重构：同样的特征改为静息 / 轻 / 重三档。回归后再分档 0.376（回归向均值收缩，漏掉“重”），直接训练类别平衡森林 0.511，多数类 0.230。"],
+    15: ["参与者 10 第 11 次试验：每个点是一个 4 秒窗口（步长 2 秒）。每块肌肉 5 个特征：log RMS、log MAV、log WL、平均频率、中位频率；疲劳时功率向低频移动。",
+         "个人基线（只用过去）：30 秒因果平均、减去本场前 10 秒、再加 30 秒趋势，5 × 3 × 4 = 60 个输入；本例后三角肌中位频率下降约 18 Hz。",
+         "分类器：标准化 → 类别平衡逻辑回归 → 3 个概率 → 按时间取累计最大（这些试验里记录的自评从未下降）。"],
+    16: ["固定划分 8/3/2 上的 9 个候选（3 种输入 × 3 个模型：逻辑回归、极端随机树叶节点 20 或 5），纵轴验证 macro-F1；四路肌电 + 逻辑回归最好。",
+         "嵌套 4 折交叉验证示意：13 人每人恰好在外层测试一次；内层由剩余者中的 3 人验证选型，再用剩余全部人重拟合。"],
+    17: ["总体对照（13 人、四折、macro-F1）：只看运动时长 0.526，四路肌电 0.496；第二版设计从 0.388 提到 0.496。没有时长基线，这本会被当成成功。",
+         "单场时间条：参与者 10 第 11 次试验，三条带分别是自评、肌电模型、仅时长，每格一个 4 秒窗口——这一场肌电更贴近自评，但总体平均仍是时长更好。"],
+    18: ["四路肌电的混淆矩阵（行 = 自评，23,010 个窗口），高亮“过渡被判为已累”的格子；过渡期召回率约 22%，约一半过渡窗已被判为疲劳。",
+         "逐人哑铃图：灰点为仅时长、彩点为肌电模型，只有 4/13 人肌电胜过时长——疲劳与时间一起上升，难以分开。"],
+    19: ["实物与视频（LIVE DEMO）：ESP32-S3 + ADS1292R，2 通道、每秒 2000 个采样、导联脱落检测，324,841 个采样只丢 2 个；握拳时两路同时爆发。上位机引导采集：贴放清单 → 信号检查 → 5 轮 × 4 个动作（语音提示）→ 当场评分。",
+         "电极位置怎么选：UCI 上比较 28 种两电极组合——8 通道 98.5%，我们选的 0° + 135° 89.8%，相邻 0° + 45° 86.5%，最差 77.2%。"],
+    20: ["S01 的散点：横轴 CH1 掌侧、纵轴 CH2 背侧的 log RMS（微伏，对数刻度），每点一个 200 ms 窗口，颜色是动作；前 4 轮用于训练。",
+         "LDA 拟合：每类一个均值 + 所有类共享的协方差，判别函数 δk(x) 最大者胜，得到直线边界；毫秒级训练、需要的数据少。",
+         "第 5 轮作测试，红圈是错判；2 个特征时约 70%，6 个特征、五轮轮流留出得到 85.8%。"],
+    21: ["S01 四类混淆矩阵（留一轮交叉验证，734 个窗口），总体 85.8%，干电极；屈腕最难。",
+         "静息噪声对比（对数刻度）：掌侧 CH1 58.7 µV、背侧 CH2 3.3 µV，约 18 倍，并混入约 76 次/分的心电尖峰，屈腕召回只有 59%。",
+         "哪个通道带信息：只用背侧 86.9%。结论卡：瓶颈在电极而不在模型；下一步凝胶电极、皮肤处理、焊接线缆、更多志愿者。"],
+    22: ["新用户准确率柱图（4 个动作、2 个电极位置），A–F 六种策略：A 他人模型不校准、B 加静息校准、C 他人 + 本人 1 轮、D 只用本人 1 轮、E 共享协方差 + 本人均值、F 本人 4 轮。先读 UCI 35 名真人：不校准 78.4% → 本人 1 轮约 90%。",
+         "设备系列：S01（真实用户，黄色菱形）+ 由 S01 生成的 5 个模拟用户（只作流程检验，不是参与者）：不校准约 52%、S01 45%；校准一轮后约 90%、84%。建议：先校准再使用。"],
+    23: ["三张卡：① 输入文件 uci_p09_rest_fist.txt（测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳）；② 运行：docker build、docker run、一条 curl 请求；③ 输出 JSON：50 个窗口，预测占比 rest 0.52、fist 0.30、unknown 0.18，31 个有标签窗口全部正确，每窗约 0.1 ms。",
+         "底部流水线动画：GitHub push → GitHub Actions（172 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
+    24: ["目标对照：上排两张大卡是部分完成——O3 疲劳（柱图：时长 0.526 > 肌电 0.496 > 多数类 0.215）、O6 自制设备（单人实测 85.8%；UCI 35 人 78.4% → 89.8%；5 个模拟用户只作流程检验）。下排已完成目标仅作备查，不念。"],
+    25: ["教训 1：多采人比多调参有效——分类器之间只差约 0.02 macro-F1，人与人差几十个百分点；手势 F1 从 1 名训练者 0.56 升到 22 名 0.82（学习曲线）。",
+         "教训 2：按人归一化最便宜——4 秒静息让指力 9/9 人优于基线；12 秒手势校准让双通道 78% → 90%。",
+         "教训 3：选对基线——对比多数类，疲劳像是解决了；对比运动时长则没有。我们如实报告负面结果。"],
+    26: ["致谢与提问：三个可点击入口——GitHub 仓库、网页实验台（项目全览）、172 项测试 / 5 个 Docker 镜像 / CI/CD 记录。"],
 }
+
+# machine-learning concepts each scene shows (chips on the page)
+ML = {
+    1: ["问题定义：跨用户泛化"], 2: ["信号来源：幅度 ↔ 用力"], 3: ["分类", "回归", "三级评分"],
+    4: ["按人分组划分", "数据泄漏", "训练 / 验证 / 测试"], 5: ["问题与用例"],
+    6: ["端到端流水线", "标准化只拟合训练集", "基线对照"],
+    7: ["特征工程 RMS/MAV/WL", "z 标准化", "随机森林（Bagging 降方差）"],
+    8: ["超参数搜索", "验证集选型", "拒识阈值", "贪心特征选择"],
+    9: ["冻结模型推理", "推理延迟"],
+    10: ["macro-F1", "精确率 / 召回率", "混淆矩阵", "多数类基线", "覆盖率–准确率取舍"],
+    11: ["多输出回归", "个人归一化", "因果平滑（不用未来）"],
+    12: ["岭回归 vs 随机森林", "RMSE 选型", "逐步改进"],
+    13: ["RMSE", "训练均值基线", "逐人评估"],
+    14: ["R²", "误差分析", "向均值收缩", "任务重构", "类别平衡"],
+    15: ["频域特征", "时序特征", "逻辑回归", "单调约束"],
+    16: ["嵌套交叉验证", "小样本评估"], 17: ["强基线", "负面结果"],
+    18: ["召回率", "混淆矩阵", "混杂因素"], 19: ["传感器（特征）选择"],
+    20: ["LDA", "共享协方差", "留一轮交叉验证", "偏差–方差"],
+    21: ["通道消融", "模型对比", "误差来源分析"], 22: ["域偏移", "少量标注校准"],
+    23: ["模型服务", "容器化", "CI/CD", "模型校验"], 24: ["目标与证据对照"],
+    25: ["学习曲线", "基线选择"], 26: [],
+}
+
+
+def split_en(text: str) -> list[str]:
+    return re.split(r"(?<=[.?!])\s+(?=[A-Z“\"])", text.strip())
+
+
+def split_zh(text: str) -> list[str]:
+    return re.findall(r"[^。？！]+[。？！]", text.strip())
 
 
 def deck():
@@ -289,6 +388,12 @@ def mmss(sec: float) -> str:
     return f"{int(sec // 60)}:{int(round(sec % 60)):02d}"
 
 
+def start_of(page: int) -> int:
+    """Seconds from the start of the talk to the first word on `page`."""
+    handovers = sum(1 for p in HANDOVER if p < page)
+    return sum(PAGE_SECONDS[:page - 1]) + handovers * HANDOVER_SECONDS
+
+
 def build_html(scenes) -> str:
     offset, pages = 0, []
     elapsed = 0
@@ -303,16 +408,21 @@ def build_html(scenes) -> str:
     marks = {n: [r[0] for r in RUBRIC if n in r[2]] for n in range(1, len(scenes) + 1)}
     TR = {"glide": "上下滑入", "pan": "横移", "morph": "卡片形变", "dive": "镜头推近", "pullback": "镜头拉远", "wipe": "章节色带擦除", "iris": "圆形展开"}
     rubric = "".join(f"<tr><td><b>{a}</b><br><small>{b}</small></td><td>4</td><td>{'、'.join(map(str, c))}</td></tr>" for a, b, c in RUBRIC)
-    mlops = "".join(f"<tr><td>{item}</td><td>{pages}</td><td>{evidence}</td></tr>" for item, pages, evidence in MLOPS)
+    mlops = "".join(f"<tr><td>{item}</td><td>{where}</td><td>{evidence}</td></tr>" for item, where, evidence in MLOPS)
+    coverage = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td></tr>" for a, b, c, d in ML_COVERAGE)
+    qa = "".join(f"<tr><td><b>{q}</b></td><td>{html.escape(en)}</td><td>{zh}</td></tr>" for q, en, zh in ML_QA)
     for n, sc in enumerate(scenes, 1):
         offset += sc["steps"]
         img = (OUT / f"step_{offset:02d}.png").as_uri()
         sp = speaker_of(n)
         name, _, _, _, color = SPEAKERS[sp]
-        notes = f"<li>{html.escape(SCRIPT[n - 1])}</li>"
-        points = "".join(f"<li>{p}</li>" for p in POINTS.get(n, []))
-        hand = f"<div class='hand'>交接 · {HANDOVER[n]}</div>" if n in HANDOVER else ""
-        nw = len(SCRIPT[n - 1].split())
+        copy = SLIDE_TEXT[n - 1]
+        screen = "".join(f"<li><span class='k'>第 {k} 步</span>{s}</li>" if len(SCREEN[n]) > 1 else f"<li>{s}</li>"
+                         for k, s in enumerate(SCREEN[n], 1))
+        chips = "".join(f"<span class='ml'>{c}</span>" for c in ML[n])
+        lines = "".join(f"<tr><td>{html.escape(e)}</td><td>{z}</td></tr>" for e, z in zip(split_en(copy.english), split_zh(copy.chinese)))
+        hand = (f"<div class='hand'><b>交接</b>　{HANDOVER[n][0]}<br>{HANDOVER[n][1]}</div>" if n in HANDOVER else "")
+        nw = len(copy.english.split())
         tags = "".join(f"<span class='rb'>{m}</span>" for m in marks[n])
         trans = "开场" if n == 1 else TR.get(sc["in"], sc["in"])
         pages.append(f"""
@@ -321,79 +431,105 @@ def build_html(scenes) -> str:
             <span class="ch">{sc['chapter']}</span><h2>{html.escape(sc['title'])}</h2></header>
           <div class="body">
             <div class="left"><img src="{img}"><div class="meta">
-              <span>按键 <b>{sc['steps']}</b> 次</span><span>排练时长 <b>{mmss(PAGE_SECONDS[n - 1])}</b></span><span>讲稿 <b>{nw}</b> 词</span><span>进入方式 <b>{trans}</b></span>
+              <span>开讲 <b>{mmss(start_of(n))}</b></span><span>按键 <b>{sc['steps']}</b> 次</span><span>排练时长 <b>{mmss(PAGE_SECONDS[n - 1])}</b></span>
+              <span>讲稿 <b>{nw}</b> 词 · 约 <b>{round(nw / PAGE_SECONDS[n - 1] * 60)}</b> 词/分</span><span>进入方式 <b>{trans}</b></span>
               <span>跳转 <code>present.html#{n}.1</code></span></div><div class='tags'>{tags}</div>{hand}</div>
-            <div class="right"><h3>看图提示（按需选讲）</h3><ul class="pts">{points}</ul>
-              <h3>现场英文讲稿</h3><ol class="notes">{notes}</ol></div>
+            <div class="right"><h3>本页讲了什么（屏幕内容）</h3><ul class="pts">{screen}</ul>
+              <h3>讲解思路</h3><p class="detail">{copy.detail}</p>
+              <h3>机器学习知识点</h3><div class="chips">{chips or '<span class="muted">—</span>'}</div></div>
           </div>
+          <table class="script"><tr><th>现场英文讲稿</th><th>中文对照</th></tr>{lines}</table>
         </section>""")
     css = """
-    @page{size:A4 landscape;margin:12mm 13mm}
-    body{font-family:"Microsoft YaHei","Segoe UI",sans-serif;color:#1f2933;margin:0;font-size:10.5pt}
-    .page{break-after:page;height:183mm;display:flex;flex-direction:column}
-    .cover h1{font-size:28pt;color:#0f766e;margin:4mm 0 2mm}.cover p{color:#475569}
-    table{border-collapse:collapse;width:100%;margin:5mm 0;font-size:10pt}
-    th,td{border:.6pt solid #cbd5e1;padding:3mm 3.5mm;text-align:left;vertical-align:top}th{background:#e6f2f1;color:#134e4a}
-    .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:4mm}
+    @page{size:A4 landscape;margin:11mm 12mm}
+    body{font-family:"Microsoft YaHei","Segoe UI",sans-serif;color:#1f2933;margin:0;font-size:10pt}
+    .page{break-after:page;height:186mm;display:flex;flex-direction:column;overflow:hidden}
+    .cover h1{font-size:26pt;color:#0f766e;margin:3mm 0 2mm}.cover p{color:#475569}
+    table{border-collapse:collapse;width:100%;margin:4mm 0;font-size:9.5pt}
+    th,td{border:.6pt solid #cbd5e1;padding:2.2mm 3mm;text-align:left;vertical-align:top}th{background:#e6f2f1;color:#134e4a}
+    .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:3mm}
     .keys div{border:.6pt solid #cbd5e1;border-radius:3mm;padding:2.5mm 3mm;font-size:9.5pt}.keys b{display:block;color:#0f766e;font-size:11pt}
-    header{display:flex;align-items:center;gap:3mm;border-bottom:1.2pt solid #0f766e;padding-bottom:2mm;margin-bottom:3mm}
-    header h2{font-size:15pt;margin:0 0 0 2mm}
-    .no{font:700 14pt Georgia;color:#0f766e}.sp{color:#fff;border-radius:2mm;padding:1mm 3mm;font-weight:700;font-size:10pt}
-    .ch{font:9pt Consolas,monospace;letter-spacing:.15em;color:#64748b}
-    .body{display:grid;grid-template-columns:1.6fr 1fr;gap:6mm;flex:1;min-height:0}
+    header{display:flex;align-items:center;gap:3mm;border-bottom:1.2pt solid #0f766e;padding-bottom:1.5mm;margin-bottom:2.5mm}
+    header h2{font-size:13pt;margin:0 0 0 2mm}
+    .no{font:700 13pt Georgia,"Microsoft YaHei";color:#0f766e}.sp{color:#fff;border-radius:2mm;padding:.8mm 3mm;font-weight:700;font-size:9.5pt}
+    .ch{font:8.5pt Consolas,monospace;letter-spacing:.15em;color:#64748b}
+    .body{display:grid;grid-template-columns:1.05fr 1fr;gap:5mm;min-height:0}
     .left img{width:100%;border-radius:2mm;border:.6pt solid #cbd5e1}
-    .meta{display:flex;flex-wrap:wrap;gap:2mm 5mm;margin-top:2.5mm;font-size:9.5pt;color:#475569}.meta b{color:#0f172a}
-    code{font:8.5pt Consolas,monospace;background:#f1f5f9;padding:0 1mm;border-radius:1mm}
-    .hand{margin-top:3mm;padding:2.5mm 3.5mm;border-left:3pt solid #f59e0b;background:#fff7e6;font-size:10pt}
-    h3{font-size:11pt;color:#134e4a;margin:0 0 1.5mm}
-    .pts{margin:0 0 4mm;padding-left:5mm}.pts li{margin-bottom:1.5mm;line-height:1.5}
-    .notes{margin:0;padding-left:0;list-style:none;font-size:8.8pt;color:#334155;line-height:1.45}
-    .notes li{margin-bottom:2mm}
-    .tags{margin-top:2mm}.rb{display:inline-block;font-size:8.5pt;background:#ecfdf5;color:#065f46;border:.6pt solid #a7f3d0;border-radius:2mm;padding:.4mm 2mm;margin:0 1.5mm 1.5mm 0}
-    .doc h2{font-size:16pt;color:#0f766e;margin:0 0 2mm}.doc h3{margin-top:3mm}.doc td{padding:1.8mm 2.5mm;font-size:9.2pt}.doc ul{margin:0;padding-left:4mm}
-    .doc p,.doc li{line-height:1.5}.doc td:nth-child(2){white-space:nowrap}.brief td:nth-child(2){white-space:normal;line-height:1.6}
-    .cover td{padding:1.6mm 3mm}.cover table{margin:3mm 0}.cover .keys{margin-top:2mm}.two{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.warn{border-left:3pt solid #b91c1c;background:#fef2f2;padding:2mm 3.5mm;font-size:9.5pt}.notes .k{display:inline-block;font:8pt Consolas,monospace;color:#0f766e;margin-right:2mm}
+    .meta{display:flex;flex-wrap:wrap;gap:1mm 4mm;margin-top:1.5mm;font-size:8.6pt;color:#475569}.meta b{color:#0f172a}
+    code{font:8pt Consolas,monospace;background:#f1f5f9;padding:0 1mm;border-radius:1mm}
+    .hand{margin-top:2mm;padding:1.8mm 3mm;border-left:3pt solid #f59e0b;background:#fff7e6;font-size:8.8pt;line-height:1.45}
+    h3{font-size:10pt;color:#134e4a;margin:0 0 1mm}
+    .pts{margin:0 0 2.5mm;padding-left:4mm;font-size:8.7pt}.pts li{margin-bottom:1mm;line-height:1.45}
+    .k{display:inline-block;font-weight:700;color:#0f766e;margin-right:1.5mm}
+    .detail{margin:0 0 2.5mm;font-size:8.7pt;line-height:1.5;color:#334155}
+    .chips{display:flex;flex-wrap:wrap;gap:1.2mm}.ml{font-size:8.2pt;background:#eef2ff;color:#3730a3;border:.6pt solid #c7d2fe;border-radius:2mm;padding:.3mm 2mm}
+    .muted{color:#94a3b8}
+    .script{margin:2.5mm 0 0;font-size:8.8pt;table-layout:fixed}.script td{padding:1.2mm 2.5mm;line-height:1.4}.script th{padding:1.2mm 2.5mm}
+    .script td:first-child{color:#0f172a}.script td:last-child{color:#475569}
+    .tags{margin-top:1.5mm}.rb{display:inline-block;font-size:8pt;background:#ecfdf5;color:#065f46;border:.6pt solid #a7f3d0;border-radius:2mm;padding:.3mm 2mm;margin:0 1.5mm 1.2mm 0}
+    .doc h2{font-size:15pt;color:#0f766e;margin:0 0 2mm}.doc h3{margin-top:3mm}.doc td{padding:1.5mm 2.5mm;font-size:8.8pt}.doc ul{margin:0;padding-left:4mm}
+    .doc p,.doc li{line-height:1.5;font-size:9.4pt}.nowrap td:nth-child(2){white-space:nowrap}
+    .cover td{padding:1.5mm 3mm}.cover table{margin:3mm 0}.cover .keys{margin-top:2mm}.two{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+    .warn{border-left:3pt solid #b91c1c;background:#fef2f2;padding:2mm 3.5mm;font-size:9.2pt}
+    .ok{border-left:3pt solid #0f766e;background:#ecfdf5;padding:2mm 3.5mm;font-size:9.2pt}
     """
     cover = f"""
-    <section class="page cover"><h1>EMGInsight · 六人演讲排练指南</h1>
-      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，用 70 秒带评委运行示例并收尾。项目开发贡献见报告附录 B。</p>
+    <section class="page cover"><h1>EMG-Insight · 六人演讲排练指南</h1>
+      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，讲解怎样复现一次预测并收尾。项目开发贡献见报告附录 B。</p>
       <table><tr><th>讲者</th><th>演示页</th><th>内容</th><th>上台时间</th><th>用时</th><th>问答优先接题</th></tr>{overview}</table>
-      <p><b>总时长 {mmss(elapsed)}</b>　页面讲解与操作 {mmss(sum(PAGE_SECONDS))}（含第 23 页的 40 秒），5 次交接各 5 秒。距离 13:00 还留 {LIMIT_SECONDS - elapsed} 秒。之后另有 2:00 问答。</p>
+      <p><b>总时长 {mmss(elapsed)}</b>　页面讲解 {mmss(sum(PAGE_SECONDS))}，5 次交接各 5 秒。距离 13:00 还留 {LIMIT_SECONDS - elapsed} 秒。之后另有 2:00 问答。</p>
       <div class="keys"><div><b>→ / 空格</b>推进当前页的动画</div><div><b>F</b>全屏</div><div><b>C</b>按实际页码跳转</div><div><b>手动播放</b>本指南给出现场节奏</div></div>
-      <p>右下角计数包含动画步数。逐页讲稿以“第 1–26 页”为准。按 N 可查看网页的扩展备注；本指南另附较短的现场英文稿。翻到每段最后一页，读橙色交接句并递交翻页笔。</p>
+      <p>每页包含：截图与计时、<b>本页讲了什么</b>（按每次按键出现的内容）、讲解思路、<b>机器学习知识点</b>，以及<b>逐句对照的英文讲稿与中文翻译</b>。讲稿按不超过 {MAX_WPM} 词/分钟编写。翻到每段最后一页，读橙色交接句并递交翻页笔。</p>
     </section>"""
     course = f"""
     <section class="page doc"><h2>课程要求与展示证据</h2>
-      <p>项目展示与 demo 共 13 分钟，问答 2 分钟。老师要求所有成员参与，本组安排六人各有发言。总评技术 50、展示 20、报告 30。报告 12 月 7 日 23:59 前每组提交一份。</p>
-      <div class="two"><div><h3>展示五项各 4 分</h3><table><tr><th>评分项与判断依据</th><th>分</th><th>演示页</th></tr>{rubric}</table>
-      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页请评委实际触发推理。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
-      <div><h3>六项工程要求</h3><table><tr><th>要求</th><th>位置</th><th>证据</th></tr>{mlops}</table></div></div></section>
+      <p>项目展示与 demo 共 13 分钟，问答 2 分钟。老师要求所有成员参与，本组安排六人各有发言。总评技术 50、展示 20、报告 30。</p>
+      <div class="two"><div><h3>展示五项各 4 分</h3><table class="nowrap"><tr><th>评分项与判断依据</th><th>分</th><th>演示页</th></tr>{rubric}</table>
+      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页展示同一模型怎样打包、部署和复现。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
+      <div><h3>六项工程要求</h3><table class="nowrap"><tr><th>要求</th><th>位置</th><th>证据</th></tr>{mlops}</table></div></div></section>
+    <section class="page doc"><h2>机器学习知识覆盖评估</h2>
+      <div class="ok"><b>结论：</b>机器学习内容不缺页面，缺的是“讲出来”。完整流程（问题类型 → 按人划分 → 特征 → 模型 → 验证选型 → 留出测试 → 基线 → 误差分析 → 交付）都在幻灯片上；原讲稿常常只报数值，没有说出调了哪些超参数、指标是什么意思、为什么选这个模型。本版只改讲稿、不加页，因为全场只剩约 40 秒余量。</div>
+      <table><tr><th style="width:20%">知识点</th><th style="width:10%">演示页</th><th>幻灯片上怎样呈现</th><th style="width:30%">评估与本版改动</th></tr>{coverage}</table>
+</section>
     <section class="page doc"><h2>现场操作与排练</h2><div class="two"><div>
-      <h3>开场前准备 · Ma Mingyang；台上操作 · Han Yuchen</h3><p>在项目根目录提前构建并启动服务。浏览器分别打开演示页、Swagger 和网页实验台的“模拟”视图。</p>
-      <p><code>docker build -f deploy/api/Dockerfile -t emginsight-api .</code></p>
-      <p><code>docker run --rm -p 8000:8000 emginsight-api</code></p>
-      <p>访问 <code>http://localhost:8000/docs</code>，检查 <code>/health</code> 中 gesture 与 fatigue 均为 true。展开 <code>POST /gesture/predict-file</code>，选 Try it out，预选 <code>deploy/api/examples/uci_p09_rest_fist.txt</code>。</p>
-      <h3>第 23 页 · Han Yuchen · 40 秒含操作</h3><p>邀请评委点击 Execute。先指出服务刚返回 50 个窗口，再指出其中 31 个可评分窗的六类预测均正确。整套跨人六类准确率为 77.61%。说清测试样例与总体结果的分母。</p></div>
-      <div><h3>切换备用演示</h3><p>等待响应超过 10 秒即切换到预开的模拟页，请评委选择握拳。说：“Please choose a gesture. The browser creates a template signal and runs the trained forest on it.” 指出当下的预测。第 23 页的示例 JSON 只用于讲解。</p>
-      <h3>三个计时点</h3><p>4:45 开始指力，8:35 进入原创设备，11:15 切到现场推理。超时时，第 14 页只讲分档提升，第 20 页只讲按轮留出，第 25 页只保留最强基线的教训。</p>
-      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang，复现与部署可由 Li Ji 补充。</p></div></div></section>
+      <h3>第 23 页的现场操作是否必要？结论：保留此页，取消请评委点 Execute</h3>
+      <ul><li><b>这一页必须保留：</b>它是课程“Serving / Deployment：FastAPI 轻量演示”和工程要求 d、e、f（打包、部署、CI/CD）在演示中唯一的出处。</li>
+      <li><b>现场操作没有新增信息：</b>“模型演示”评分项已由第 9 页（测试者 09 的交互回放）和第 19 页（设备视频）覆盖；第 23 页用的也是测试者 09，页面上的 JSON 就是这次调用的真实返回，仓库里可以复现。</li>
+      <li><b>风险集中在收尾：</b>需要退出全屏切到 Swagger、容器要提前运行、评委离电脑远时还要请人上前，另需一套备用流程；一次卡顿就会吃掉全场约 40 秒的余量。</li>
+      <li><b>改法：</b>Han Yuchen 按卡片讲解（32 秒，比原来省 8 秒）；Swagger 提前打开，只在评委问“真的能跑吗”时于问答中演示。</li></ul>
+      <h3>开场前准备 · Ma Mingyang</h3><p>在项目根目录构建并启动服务，供问答时演示：</p>
+      <p><code>docker build -f deploy/api/Dockerfile -t emginsight-api .</code><br><code>docker run --rm -p 8000:8000 emginsight-api</code></p>
+      <p>访问 <code>http://localhost:8000/docs</code>，检查 <code>/health</code> 中 gesture 与 fatigue 均为 true；展开 <code>POST /gesture/predict-file</code>，点 Try it out，预选 <code>deploy/api/examples/uci_p09_rest_fist.txt</code>，放在演示页之后的标签页。</p></div>
+      <div><h3>三个计时点</h3><p>{mmss(start_of(11))} 开始指力，{mmss(start_of(19))} 进入原创设备，{mmss(start_of(23))} 进入复现一次预测。超时时，第 14 页只讲分档提升，第 20 页只讲按轮留出，第 25 页只保留最强基线的教训。</p>
+      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang；复现与部署由 Li Ji 补充，需要时切到预开的 Swagger 点 Execute：先指出 50 个窗口，再指出 31 个可评分窗全部判对，并说明整体跨人六类准确率为 77.61%。</p>
+      <div class="warn">第 23 页的 31/31 只是一段 5 秒短记录；任何时候引用都要同时说出总体结果 77.61%（7 名留出者）。</div></div></div>
+      <h3>机器学习追问：不在幻灯片上、提前准备的四个回答</h3>
+      <table><tr><th style="width:13%">问题</th><th>英文回答</th><th style="width:36%">中文对照</th></tr>{qa}</table></section>
     <section class="page doc"><h2>交接与现场提示</h2><table>
-      <tr><th>时刻</th><th>交接页</th><th>谁交给谁</th><th>英文交接句</th></tr>
-      {"".join(f"<tr><td>{mmss(sum(PAGE_SECONDS[:p]) + i * HANDOVER_SECONDS)}</td><td>第 {p} 页后</td><td>{SPEAKERS[i+1][0]} → {SPEAKERS[i+2][0]}</td><td>{cue}</td></tr>" for i, (p, cue) in enumerate(HANDOVER.items()))}</table>
-      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页请评委点击 Execute，指出本次的预测结果；第 24–26 页简述局限、总结、致谢。四页共 70 秒。</p>
-      <h3>结果的三个限定</h3><p>手势的 93.6% 只针对被接受的已知窗口；疲劳的 0.496 低于时长基线 0.526；自制硬件 85.8% 来自一名真实使用者跨轮测试。提到部署时说明已在 Kubernetes 的 kind 测试集群验证。</p>
+      <tr><th>时刻</th><th>交接页</th><th>谁交给谁</th><th>英文交接句</th><th>中文对照</th></tr>
+      {"".join(f"<tr><td>{mmss(start_of(p + 1) - HANDOVER_SECONDS)}</td><td>第 {p} 页后</td><td>{SPEAKERS[i+1][0]} → {SPEAKERS[i+2][0]}</td><td>{en}</td><td>{zh}</td></tr>" for i, (p, (en, zh)) in enumerate(HANDOVER.items()))}</table>
+      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页讲解怎样复现一次预测（不做现场操作）；第 24–26 页简述局限、总结、致谢。四页共 {mmss(sum(PAGE_SECONDS[22:]))}。</p>
+      <h3>结果的三个限定</h3><p>手势的 93.6% 只针对被接受的已知窗口；疲劳的 0.496 低于时长基线 0.526；自制硬件 85.8% 来自一名真实使用者跨轮测试，另外 5 个是由其记录生成的模拟用户。提到部署时说明已在 Kubernetes 的 kind 测试集群验证。</p>
     </section>"""
-    return f"<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>EMGInsight PPT guide</title><style>{css}</style><body>{cover}{course}{''.join(pages)}</body></html>"
+    return f"<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>EMG-Insight PPT guide</title><style>{css}</style><body>{cover}{course}{''.join(pages)}</body></html>"
+
+
+def check(scenes) -> None:
+    assert len(scenes) == len(SLIDE_TEXT) == len(PAGE_SECONDS) == len(SCREEN) == len(ML) == 26
+    assert [n for _, numbers, _, _, _ in SPEAKERS.values() for n in numbers] == list(range(1, 27))
+    assert sum(PAGE_SECONDS) + HANDOVER_SECONDS * len(HANDOVER) <= LIMIT_SECONDS
+    for n, (sc, copy) in enumerate(zip(scenes, SLIDE_TEXT), 1):
+        assert len(SCREEN[n]) == sc["steps"], f"page {n}: {len(SCREEN[n])} screen notes for {sc['steps']} steps"
+        en, zh = split_en(copy.english), split_zh(copy.chinese)
+        assert len(en) == len(zh), f"page {n}: {len(en)} English vs {len(zh)} Chinese sentences"
+        wpm = len(copy.english.split()) / PAGE_SECONDS[n - 1] * 60
+        assert wpm <= MAX_WPM, f"page {n}: {wpm:.0f} words per minute"
 
 
 def main() -> int:
     scenes = deck()
-    assert len(scenes) == len(POINTS), f"{len(scenes)} scenes but {len(POINTS)} key-point entries"
-    assert len(scenes) == len(SCRIPT) == len(PAGE_SECONDS) == 26
-    assert [n for _, numbers, _, _, _ in SPEAKERS.values() for n in numbers] == list(range(1, 27))
-    assert sum(PAGE_SECONDS) + HANDOVER_SECONDS * len(HANDOVER) <= LIMIT_SECONDS
-    missing = [p for p in OUT.glob("step_*.png")]
-    if len(missing) < sum(s["steps"] for s in scenes):
+    check(scenes)
+    if len(list(OUT.glob("step_*.png"))) < sum(s["steps"] for s in scenes):
         raise SystemExit("run present_pdf.py first (screenshots missing)")
     tmp = Path(tempfile.mkdtemp(prefix="guide_"))
     try:

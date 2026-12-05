@@ -123,16 +123,16 @@ def plot_curves(frame, path, title):
     figure = Figure(figsize=(13, 17), layout="constrained")
     axes = figure.subplots(len(TARGETS), 1, sharex=True)
     for ax, name in zip(axes, TARGETS):
-        ax.plot(frame.time_s, frame[f"{name}_true"], color="#3d3d3a", lw=0.9, label="实测（相对静息）")
-        ax.plot(frame.time_s, frame[f"{name}_pred"], color="#2a78d6", lw=0.9, label="回归模型（未见用户）")
-        ax.plot(frame.time_s, frame[f"{name}_baseline"], color="#9a9890", lw=1, ls="--", label="训练集均值基线")
+        ax.plot(frame.time_s, frame[f"{name}_true"], color="#3d3d3a", lw=0.9, label="measured (relative to rest)")
+        ax.plot(frame.time_s, frame[f"{name}_pred"], color="#2a78d6", lw=0.9, label="regression model (unseen user)")
+        ax.plot(frame.time_s, frame[f"{name}_baseline"], color="#9a9890", lw=1, ls="--", label="training-mean baseline")
         ax.set_ylabel(name, rotation=0, ha="right", va="center", fontsize=9)
         ax.grid(axis="y", color="#e4e3dd", lw=0.6)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
         ax.tick_params(labelsize=8)
     axes[0].legend(ncol=3, loc="lower left", bbox_to_anchor=(0, 1.02), frameon=False, fontsize=9)
-    axes[-1].set_xlabel("记录内时间（秒，窗口中心）")
+    axes[-1].set_xlabel("time in recording (s, window centre)")
     figure.suptitle(title, fontsize=11)
     figure.savefig(path, dpi=110)
 
@@ -145,11 +145,11 @@ def plot_users(users, path):
     ax = figure.subplots()
     order = np.arange(len(users))
     ax.hlines(order, users.r2_baseline, users.r2_model, color="#d3d1c7", lw=2)
-    ax.scatter(users.r2_baseline, order, s=50, color="#9a9890", label="训练集均值基线", zorder=3)
-    ax.scatter(users.r2_model, order, s=50, color="#2a78d6", label="回归模型", zorder=3)
+    ax.scatter(users.r2_baseline, order, s=50, color="#9a9890", label="training-mean baseline", zorder=3)
+    ax.scatter(users.r2_model, order, s=50, color="#2a78d6", label="regression model", zorder=3)
     ax.axvline(0, color="#3d3d3a", lw=0.8)
-    ax.set_yticks(order, [f"用户 {s}" for s in users.subject])
-    ax.set_xlabel("十个目标的平均 R²（相对静息力量）")
+    ax.set_yticks(order, [f"user {s}" for s in users.subject])
+    ax.set_xlabel("mean R² over ten targets (force relative to rest)")
     ax.grid(axis="x", color="#e4e3dd", lw=0.6)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -234,8 +234,8 @@ def run(root, output, cache=None, window_size=1024, step_size=512, model_path=No
     example.round(3).to_csv(output / "example_predictions.csv", index=False)
     if cache is not None:
         predictions.round(3).to_csv(cache / "putemg_force_test_predictions.csv.gz", index=False)
-    label = f"{choice['model']} {choice['parameter']}，{choice['features']}，{choice['scale']}，平滑 {int(choice['smoothing'])} 窗"
-    plot_curves(example, output / "test_curves.png", f"未见用户 {shown} · {shown_record} · {label}（原始力量数值，已减静息零点）")
+    label = f"{choice['model']} {choice['parameter']}, {choice['features']}, {choice['scale']}, smoothing {int(choice['smoothing'])} windows"
+    plot_curves(example, output / "test_curves.png", f"Unseen user {shown} · {shown_record} · {label} (raw force units, rest zero removed)")
     plot_users(users, output / "per_user_r2.png")
     for old in ("test_predictions.csv", "within_record_curves.png"):
         (output / old).unlink(missing_ok=True)

@@ -31,7 +31,7 @@ BROWSERS = [
 
 CSS = """
 @page { size: A4; margin: 19mm 17mm 17mm 17mm;
-  @top-left { content: "EMGInsight  /  研究报告"; font: 600 8.5pt "Microsoft YaHei", sans-serif; color: #0f766e; }
+  @top-left { content: "EMG-Insight  /  研究报告"; font: 600 8.5pt "Microsoft YaHei", sans-serif; color: #0f766e; }
   @top-right { content: "61.501  ·  2026"; font: 8.5pt "Microsoft YaHei", sans-serif; color: #94a3b8; }
   @bottom-left { content: "第 12 组  ·  Production Ready ML"; font: 8.5pt "Microsoft YaHei", sans-serif; color: #64748b; }
   @bottom-right { content: counter(page); font: 8.5pt "Microsoft YaHei", sans-serif; color: #64748b; } }
@@ -114,9 +114,18 @@ def to_html(md_text: str, base: Path) -> str:
     out = re.sub(r"<p>(<img [^>]+>)</p>", lambda m: _figure(m, base), out)
     out = re.sub(r"<p>(.*?)</p>", _caption, out, flags=re.S)
     out = out.replace("<h2>", '<h2 class="first">', 1)
-    return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    # An English report (almost no CJK characters) gets English page headers.
+    english = len(re.findall(r"[\u4e00-\u9fff]", md_text)) < 0.005 * len(md_text)
+    css, lang = CSS, "zh-CN"
+    if english:
+        css = CSS.replace("研究报告", "Research Report").replace("第 12 组", "Group 12")
+        # Latin text needs less leading than CJK; this keeps the body near the 15-page guide.
+        css += ("body { font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; font-size: 9.4pt; line-height: 1.42; }"
+                "table { line-height: 1.35; } p.caption { line-height: 1.4; }")
+        lang = "en"
+    return (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
             f'<base href="{base.as_uri()}/"><title>{html.escape(title)}</title>'
-            f"<style>{CSS}</style>{MERMAID}</head><body>"
+            f"<style>{css}</style>{MERMAID}</head><body>"
             f'<h1>{html.escape(title)}</h1><p class="subtitle">{html.escape(subtitle)}</p>{out}</body></html>')
 
 

@@ -1,6 +1,6 @@
 # EMGInsight 网页演示
 
-访问 [GitHub Pages 已发布版本](https://miemiess.github.io/ML_GruopWork/)，或生成本地快照后打开同目录的 `index.html`。左上角切换指力、手势和疲劳实验台，标题旁切换「观察案例」与「开发过程」。手势台还支持交互模拟。
+访问 [GitHub Pages 已发布版本](https://miemiess.github.io/EMG-Insight/)，或生成本地快照后打开同目录的 `index.html`。左上角切换指力、手势和疲劳实验台，标题旁切换「观察案例」与「开发过程」。手势台还支持交互模拟。
 
 ## 训练过程视图
 

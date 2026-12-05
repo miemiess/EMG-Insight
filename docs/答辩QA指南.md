@@ -100,7 +100,7 @@ GitHub Actions 将自动化分成测试、打包和部署。主分支推送触�
 
 **本次核实到哪一层**　当前工作区完整测试 173 项通过，附 1 条依赖弃用提示。用 FastAPI 测试客户端实际上传上述文件，返回 HTTP 200 和 31/31；另传 40 s 合成四肌数据，疲劳接口返回 HTTP 200 和 19 窗，只验证服务链路。GitHub Actions 上同一套测试为 172 项通过、1 项跳过（该项需要本地数据），网页第 23 页的 172 项即指 CI 上每次推送运行通过的数量。这些本地核对与 GitHub 上已提交版本的成功运行分别有证据。监控还可看请求数、失败数、耗时、未知率、低置信度比例；真实上线后只有回收标注，才能知道准确率是否下降。
 
-资料：[API 全部输入与输出](../deploy/api/README.md) · [容器冒烟脚本](../deploy/api/smoke_test.py) · [CI/CD 配置](../.github/workflows/ci-cd.yml) · [已核对的 Actions 运行](https://github.com/miemiess/ML_GruopWork/actions/runs/47552354499) · [Kubernetes 清单](../deploy/k8s/)。
+资料：[API 全部输入与输出](../deploy/api/README.md) · [容器冒烟脚本](../deploy/api/smoke_test.py) · [CI/CD 配置](../.github/workflows/ci-cd.yml) · [已核对的 Actions 运行](https://github.com/miemiess/EMG-Insight/actions/runs/47552354499) · [Kubernetes 清单](../deploy/k8s/)。
 
 ## 第二部分　可能的 Q&A 与英文现场回答
 
@@ -353,4 +353,4 @@ RMS 强调大幅值，MAV 表示典型绝对幅值，WL 对快速变化敏感。
 
 **网址核对范围**　公开演示入口本次返回 HTTP 200。第 26 页的三个胶囊可直接点击，分别打开 GitHub 仓库、网页实验台的「项目全览」和 GitHub Actions 运行记录。问答时可在「项目全览」按主题或关键词调出对应图表、报告章节与代码。12 月 6 日已把当前版本发布到 gh-pages，线上页面与本地一致。报告截止和组别顺序属于另行提交、查表事项，不能从展示文件判断完成状态。
 
-资料：[演示时序与内容](../demo/web/js/present-deck.js) · [讲者分段](../demo/web/export/present_guide.py) · [已成功的部署运行](https://github.com/miemiess/ML_GruopWork/actions/runs/47552354499) · [公开演示入口](https://miemiess.github.io/ML_GruopWork/present.html)。
+资料：[演示时序与内容](../demo/web/js/present-deck.js) · [讲者分段](../demo/web/export/present_guide.py) · [已成功的部署运行](https://github.com/miemiess/EMG-Insight/actions/runs/47552354499) · [公开演示入口](https://miemiess.github.io/EMG-Insight/present.html)。

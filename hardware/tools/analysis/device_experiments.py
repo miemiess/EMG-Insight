@@ -365,12 +365,23 @@ def uci_variability(log_levels: np.ndarray) -> dict:
 
 
 # ----------------------------------------------------------------------------- plots
+# metrics.json keeps the original (Chinese) keys; figures use these English labels.
+EN = {"静息": "rest", "握拳": "fist", "屈腕": "flexion", "伸腕": "extension",
+      "仅 CH1（掌侧）": "CH1 only (palmar)", "仅 CH2（背侧）": "CH2 only (dorsal)", "两路": "both channels",
+      "逻辑回归": "logistic regression", "kNN（k=15）": "kNN (k=15)", "随机森林": "random forest"}
+STRATEGY_EN = {"A": "others' model, no calibration", "B": "A + rest calibration", "C": "others + own 1 round",
+               "D": "own 1 round only", "E": "shared covariance + own means", "F": "own 4 rounds"}
+
+
+def en(text: str) -> str:
+    return EN.get(text, text)
+
+
 def _font():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"]
-    plt.rcParams["axes.unicode_minus"] = False
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.spines.top"] = False
     plt.rcParams["axes.spines.right"] = False
     return plt
@@ -384,7 +395,7 @@ def _shade(ax, rec, labels_y=None, t0=0.0, span=(-np.inf, np.inf)):
         if labels[a] and span[0] <= a / fs - t0 and b / fs - t0 <= span[1]:
             ax.axvspan(a / fs - t0, b / fs - t0, color=COLORS[labels[a]], alpha=0.13, lw=0)
             if labels_y is not None:
-                ax.text((a + b) / 2 / fs - t0, labels_y, GE.NAME[labels[a]], ha="center", va="bottom",
+                ax.text((a + b) / 2 / fs - t0, labels_y, en(GE.NAME[labels[a]]), ha="center", va="bottom",
                         fontsize=7, color=COLORS[labels[a]], clip_on=True)
 
 
@@ -403,11 +414,11 @@ def plot_s01_signals(rec: dict, q: dict, profile, path: Path) -> None:
     ax.plot(t, np.clip(x[:, 1], -400, 400), lw=0.25, color="#ef6c00")
     _shade(ax, rec, labels_y=1330)
     ax.plot(t[bad], np.full(bad.sum(), -520), "|", color="#d32f2f", ms=6)
-    ax.set_yticks([0, off], ["CH2 背侧", "CH1 掌侧"])
+    ax.set_yticks([0, off], ["CH2 dorsal", "CH1 palmar"])
     ax.set_ylim(-600, 1450)
     ax.set_xlim(0, t[-1])
-    ax.set_xlabel("记录时间（秒）")
-    ax.set_title(f"(a) S01 实测全程：5 轮 × 4 个动作（滤波后，±400 µV 截断显示；红色竖线 = 坏帧 {q['bad_frame_share'] * 100:.1f}%）",
+    ax.set_xlabel("recording time (s)")
+    ax.set_title(f"(a) S01, whole recording: 5 rounds × 4 gestures (filtered, clipped at ±400 µV; red ticks = bad frames, {q['bad_frame_share'] * 100:.1f}%)",
                  fontsize=10, loc="left")
 
     # (b) one round
@@ -421,37 +432,37 @@ def plot_s01_signals(rec: dict, q: dict, profile, path: Path) -> None:
     ax.set_xlim(t[a], t[b])
     ax.set_ylim(-450, 1150)
     ax.set_yticks([0, 700], ["CH2", "CH1"])
-    ax.set_xlabel("记录时间（秒）")
-    ax.set_title("(b) 第 3 轮放大：CH2 对握拳、屈腕、伸腕都有清晰爆发，CH1 基线噪声大", fontsize=10, loc="left")
+    ax.set_xlabel("recording time (s)")
+    ax.set_title("(b) Round 3: clear CH2 bursts for fist, flexion and extension; CH1 has a noisy baseline", fontsize=10, loc="left")
 
     # (c) per-gesture RMS
     ax = fig.add_subplot(gs[1, 2])
     rms = np.array([q["clean_rms_uv"][GE.NAME[c]] for c in CODES])
     xx = np.arange(4)
-    ax.bar(xx - 0.2, rms[:, 0], 0.4, color="#1565c0", label="CH1 掌侧")
-    ax.bar(xx + 0.2, rms[:, 1], 0.4, color="#ef6c00", label="CH2 背侧")
+    ax.bar(xx - 0.2, rms[:, 0], 0.4, color="#1565c0", label="CH1 palmar")
+    ax.bar(xx + 0.2, rms[:, 1], 0.4, color="#ef6c00", label="CH2 dorsal")
     for i in range(4):
         for j, dx in ((0, -0.2), (1, 0.2)):
             ax.text(i + dx, rms[i, j] * 1.12, f"{rms[i, j]:.0f}", ha="center", fontsize=7)
     ax.set_yscale("log")
     ax.set_ylim(1, 1000)
-    ax.set_xticks(xx, NAMES)
-    ax.set_ylabel("RMS（µV，剔除伪迹）")
+    ax.set_xticks(xx, [en(n) for n in NAMES])
+    ax.set_ylabel("RMS (µV, artefacts removed)")
     ax.legend(fontsize=8, frameon=False, loc="upper left")
-    ax.set_title("(c) 各动作的信号强度", fontsize=10, loc="left")
+    ax.set_title("(c) Signal level per gesture", fontsize=10, loc="left")
 
     # (d) ECG on CH1
     ax = fig.add_subplot(gs[2, :2])
     m = (t >= 33.0) & (t < 37.0)
-    ax.plot(t[m], x[m, 0], lw=0.6, color="#1565c0", label="CH1 掌侧")
-    ax.plot(t[m], x[m, 1], lw=0.6, color="#ef6c00", label="CH2 背侧")
+    ax.plot(t[m], x[m, 0], lw=0.6, color="#1565c0", label="CH1 palmar")
+    ax.plot(t[m], x[m, 1], lw=0.6, color="#ef6c00", label="CH2 dorsal")
     seg = x[m, 0]
     pk, _ = signal.find_peaks(np.abs(seg), height=5 * np.median(np.abs(seg)) / 0.6745, distance=int(0.45 * fs))
     ax.plot(t[m][pk], seg[pk], "v", color="#d32f2f", ms=5)
     hr = q["ecg"]["heart_rate_bpm"]
-    ax.set_title(f"(d) 放松时 CH1 的周期性尖峰：间隔 {q['ecg']['interval_s']:.2f} s ≈ 心率 {hr:.0f} 次/分（心电串扰）",
+    ax.set_title(f"(d) Periodic CH1 spikes at rest: every {q['ecg']['interval_s']:.2f} s ≈ {hr:.0f} beats/min (ECG crosstalk)",
                  fontsize=10, loc="left")
-    ax.set_xlabel("记录时间（秒）")
+    ax.set_xlabel("recording time (s)")
     ax.set_ylabel("µV")
     ax.legend(fontsize=8, frameon=False, ncol=2, loc="lower right")
 
@@ -460,13 +471,13 @@ def plot_s01_signals(rec: dict, q: dict, profile, path: Path) -> None:
     labels_, _ = GE.labels_from_events(rec)
     for c, color, name in ((0, "#1565c0", "CH1"), (1, "#ef6c00", "CH2")):
         f, p = signal.welch(x[labels_ == 1, c], fs=fs, nperseg=1024)
-        ax.semilogy(f, p, color=color, lw=1, label=f"{name} 静息 {q['rest_rms_uv'][c]:.1f} µV")
+        ax.semilogy(f, p, color=color, lw=1, label=f"{name} rest {q['rest_rms_uv'][c]:.1f} µV")
     ax.set_xlim(0, 500)
-    ax.set_xlabel("频率（Hz）")
-    ax.set_ylabel("功率谱密度（µV²/Hz）")
+    ax.set_xlabel("frequency (Hz)")
+    ax.set_ylabel("power spectral density (µV²/Hz)")
     ax.legend(fontsize=8, frameon=False)
-    ax.set_title("(e) 静息噪声频谱", fontsize=10, loc="left")
-    fig.suptitle("自制双通道设备 · 被测者 S01 的实测记录（干电极，左前臂）", fontsize=13, y=0.995)
+    ax.set_title("(e) Noise spectrum at rest", fontsize=10, loc="left")
+    fig.suptitle("Two-channel device · recording of S01 (dry electrodes, left forearm)", fontsize=13, y=0.995)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -483,30 +494,30 @@ def plot_s01_results(res: dict, path: Path) -> None:
         for j in range(4):
             ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=9,
                     color="white" if cm[i, j] / cm[i].sum() > 0.6 else "black")
-    ax.set_xticks(range(4), NAMES)
-    ax.set_yticks(range(4), [f"{n}\n召回 {res['baseline']['recall'][n] * 100:.0f}%" for n in NAMES], fontsize=8)
-    ax.set_xlabel("预测")
-    ax.set_title(f"(a) 留一轮混淆计数：准确率 {res['baseline']['accuracy'] * 100:.1f}%", fontsize=10, loc="left")
+    ax.set_xticks(range(4), [en(n) for n in NAMES])
+    ax.set_yticks(range(4), [f"{en(n)}\nrecall {res['baseline']['recall'][n] * 100:.0f}%" for n in NAMES], fontsize=8)
+    ax.set_xlabel("predicted")
+    ax.set_title(f"(a) Leave-one-round-out counts: accuracy {res['baseline']['accuracy'] * 100:.1f}%", fontsize=10, loc="left")
 
     ax = fig.add_subplot(gs[0, 1])
     lr = np.array(res["scatter"]["log_rms"]) / np.log(10)
     yy = np.array(res["scatter"]["y"])
     for c in CODES:
         m = yy == c
-        ax.scatter(lr[m, 0], lr[m, 1], s=6, alpha=0.5, color=COLORS[c], label=GE.NAME[c], lw=0)
-    ax.set_xlabel("CH1 掌侧 log10 RMS（µV）")
-    ax.set_ylabel("CH2 背侧 log10 RMS（µV）")
+        ax.scatter(lr[m, 0], lr[m, 1], s=6, alpha=0.5, color=COLORS[c], label=en(GE.NAME[c]), lw=0)
+    ax.set_xlabel("CH1 palmar log10 RMS (µV)")
+    ax.set_ylabel("CH2 dorsal log10 RMS (µV)")
     ax.legend(fontsize=8, frameon=False, markerscale=2)
-    ax.set_title("(b) 每个 200 ms 窗口的两路幅度", fontsize=10, loc="left")
+    ax.set_title("(b) Both channels, one dot per 200 ms window", fontsize=10, loc="left")
 
     ax = fig.add_subplot(gs[0, 2])
-    groups = [("通道", res["channels"]), ("特征（LDA）", res["features"]),
-              ("模型（RMS+MAV+WL）", {k: v["accuracy"] for k, v in res["models"].items()})]
+    groups = [("channels", res["channels"]), ("features (LDA)", res["features"]),
+              ("models (RMS+MAV+WL)", {k: v["accuracy"] for k, v in res["models"].items()})]
     labels, vals, colors = [], [], []
     palette = ["#5c6bc0", "#26a69a", "#8d6e63"]
     for gi, (g, d) in enumerate(groups):
         for k, v in d.items():
-            labels.append(k)
+            labels.append(en(k))
             vals.append(v * 100)
             colors.append(palette[gi])
         labels.append("")
@@ -522,23 +533,23 @@ def plot_s01_results(res: dict, path: Path) -> None:
     ax.set_yticks(yy, labels, fontsize=8)
     ax.invert_yaxis()
     ax.set_xlim(50, 100)
-    ax.set_xlabel("留一轮准确率 %")
-    ax.set_title("(c) 通道、特征与模型对照（探索性）", fontsize=10, loc="left")
+    ax.set_xlabel("leave-one-round-out accuracy %")
+    ax.set_title("(c) Channels, features and models (exploratory)", fontsize=10, loc="left")
 
     ax = fig.add_subplot(gs[1, 0])
     tr = res["train_rounds"]
     k = [int(v) for v in tr]
     mean = [tr[str(v)]["mean"] * 100 for v in k]
     ax.fill_between(k, [tr[str(v)]["min"] * 100 for v in k], [tr[str(v)]["max"] * 100 for v in k],
-                    color="#90caf9", alpha=0.5, label="不同轮次组合的范围")
-    ax.plot(k, mean, "o-", color="#1565c0", label="平均")
+                    color="#90caf9", alpha=0.5, label="range over round combinations")
+    ax.plot(k, mean, "o-", color="#1565c0", label="mean")
     for v, mv in zip(k, mean):
         ax.text(v, mv + 1.5, f"{mv:.1f}", ha="center", fontsize=8)
-    ax.set_xticks(k, [f"{v} 轮\n（{v * 12} s）" for v in k])
+    ax.set_xticks(k, [f"{v} round{'s' if v > 1 else ''}\n({v * 12} s)" for v in k])
     ax.set_ylim(50, 100)
-    ax.set_ylabel("其余轮次准确率 %")
+    ax.set_ylabel("accuracy on remaining rounds %")
     ax.legend(fontsize=8, frameon=False, loc="lower right")
-    ax.set_title("(d) 本人校准数据量", fontsize=10, loc="left")
+    ax.set_title("(d) Amount of own calibration data", fontsize=10, loc="left")
 
     ax = fig.add_subplot(gs[1, 1])
     wm = res["window_ms"]
@@ -546,10 +557,10 @@ def plot_s01_results(res: dict, path: Path) -> None:
     ax.plot(ms, [wm[str(v)] * 100 for v in ms], "o-", color="#6a1b9a")
     for v in ms:
         ax.text(v, wm[str(v)] * 100 + 0.25, f"{wm[str(v)] * 100:.1f}", ha="center", fontsize=8)
-    ax.set_xlabel("窗口长度（ms），步长 50 ms")
-    ax.set_ylabel("留一轮准确率 %")
+    ax.set_xlabel("window length (ms), step 50 ms")
+    ax.set_ylabel("leave-one-round-out accuracy %")
     ax.set_ylim(80, 90)
-    ax.set_title("(e) 窗口越长越稳，但响应越慢", fontsize=10, loc="left")
+    ax.set_title("(e) Longer windows: steadier but slower", fontsize=10, loc="left")
 
     ax = fig.add_subplot(gs[1, 2])
     pr = res["baseline"]["per_round"]
@@ -557,10 +568,10 @@ def plot_s01_results(res: dict, path: Path) -> None:
     for i, v in enumerate(pr):
         ax.text(i + 1, v * 100 + 1, f"{v * 100:.1f}", ha="center", fontsize=8)
     ax.set_ylim(50, 100)
-    ax.set_xlabel("作为测试的轮次")
-    ax.set_ylabel("准确率 %")
-    ax.set_title("(f) 逐轮测试准确率", fontsize=10, loc="left")
-    fig.suptitle("S01 实测：留一轮交叉验证（同一人、同一次佩戴）", fontsize=13, y=0.995)
+    ax.set_xlabel("round used for testing")
+    ax.set_ylabel("accuracy %")
+    ax.set_title("(f) Accuracy per test round", fontsize=10, loc="left")
+    fig.suptitle("S01: leave-one-round-out cross-validation (same person, same session)", fontsize=13, y=0.995)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -568,13 +579,13 @@ def plot_s01_results(res: dict, path: Path) -> None:
 def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
     plt = _font()
     fig = plt.figure(figsize=(14, 10.5))
-    gs = fig.add_gridspec(2, 2, hspace=0.42, wspace=0.25)
+    gs = fig.add_gridspec(2, 2, hspace=0.42, wspace=0.3)
 
     # (a) real vs simulated waveform, round 3, each trace scaled to its own range
     ax = fig.add_subplot(gs[0, 0])
     sim = next(s for s in sims if s["meta"]["subject_id"] == m["cohort"]["example_user"])
-    contact = "/".join(m["cohort"]["users"][[u["id"] for u in m["cohort"]["users"]].index(sim["meta"]["subject_id"])]["contact_zh"])
-    show = [("S01 实测（接触 差/好）", rec), (f"{sim['meta']['subject_id']} 仿真（接触 {contact}）", sim)]
+    contact = "/".join(sim["meta"]["simulation"]["user"]["contact"])
+    show = [("S01 measured (contact poor/good)", rec), (f"{sim['meta']['subject_id']} simulated (contact {contact})", sim)]
     for i, (name, rr) in enumerate(show):
         fs = rr["fs"]
         x = signal.sosfiltfilt(dsp.design_sos(fs), np.nan_to_num(rr["uv"].astype(float)), axis=0)
@@ -590,8 +601,8 @@ def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
         ax.text(0, base + 3.55, name, fontsize=9, fontweight="bold")
     ax.set_yticks([0, 2.3, 5.2, 7.5], ["CH2", "CH1", "CH2", "CH1"], fontsize=8)
     ax.set_xlim(0, t[-1] + 4)
-    ax.set_xlabel("第 3 轮内的时间（秒）；每条曲线按自身幅度缩放，右侧为满刻度")
-    ax.set_title("(a) 实测与一名仿真用户的同一轮信号", fontsize=10, loc="left")
+    ax.set_xlabel("time within round 3 (s); each trace scaled to its own range, full scale on the right")
+    ax.set_title("(a) Same round: measured S01 and one simulated user", fontsize=10, loc="left")
 
     # (b) within-user accuracy
     ax = fig.add_subplot(gs[0, 1])
@@ -604,22 +615,22 @@ def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
             bar.set_edgecolor("white")
     for i, (u, v) in enumerate(zip(users, acc)):
         ax.text(i, v + 0.6, f"{v:.0f}", ha="center", fontsize=8)
-        ax.text(i, 51, "\n".join(u["contact_zh"]), ha="center", va="bottom", fontsize=8,
+        ax.text(i, 51, "\n".join(u.get("contact", ["poor", "good"])), ha="center", va="bottom", fontsize=8,
                 color="white" if not u["synthetic"] else "#263238")
     ax.set_xticks(range(len(users)), [u["id"] for u in users], fontsize=8)
     ax.set_ylim(50, 103)
-    ax.set_ylabel("本人 4 轮训练、留一轮测试 %")
-    ax.set_title("(b) 每人自己的模型（深色 = 实测，斜线 = 仿真；柱底 = CH1/CH2 接触）", fontsize=10, loc="left")
+    ax.set_ylabel("own 4 rounds train, held-out round test %")
+    ax.set_title("(b) Own model per person (dark = measured, hatched = simulated; bar base = CH1/CH2 contact)", fontsize=10, loc="left")
 
     # (c) strategies: UCI real vs simulated cohort
     ax = fig.add_subplot(gs[1, 0])
     keys = ["A", "B", "C", "D", "E", "F"]
-    short = {"A": "直接用", "B": "静息校准", "C": "他人+本人", "D": "仅本人", "E": "共享协方差", "F": "本人 4 轮"}
+    short = {"A": "as is", "B": "rest calib.", "C": "others+own", "D": "own only", "E": "shared cov.", "F": "own 4 rounds"}
     groups = []
     if m.get("uci"):
-        groups.append(("UCI 真实 35 人（同两位置）", m["uci"]["strategies"], "#455a64"))
+        groups.append(("UCI, 35 real people (same two positions)", m["uci"]["strategies"], "#455a64"))
     n = len(m["cohort"]["users"])
-    groups.append((f"队列 {n} 人（S01 + {n - 1} 名仿真）", m["cohort"]["strategies"], "#90a4ae"))
+    groups.append((f"cohort of {n} (S01 + {n - 1} simulated)", m["cohort"]["strategies"], "#90a4ae"))
     w = 0.38
     for gi, (gname, st, color) in enumerate(groups):
         xs, mean, lo, hi = [], [], [], []
@@ -635,12 +646,12 @@ def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
             ax.text(x_, 41, f"{v:.0f}", ha="center", fontsize=7, color="white")
     s1 = m["cohort"]["s01_as_new_user"]
     xs = [ki + (len(groups) - 1) / 2 * w for ki, k in enumerate(keys) if k in s1]
-    ax.plot(xs, [s1[k] * 100 for k in keys if k in s1], "D", color="#00695c", ms=6, label="S01 实测作为新用户")
+    ax.plot(xs, [s1[k] * 100 for k in keys if k in s1], "D", color="#00695c", ms=6, label="S01 (measured) as the new user")
     ax.set_xticks(range(len(keys)), [f"{k}\n{short[k]}" for k in keys], fontsize=8)
     ax.set_ylim(40, 108)
-    ax.set_ylabel("新用户准确率 %（误差线 = 第 10–90 百分位）")
+    ax.set_ylabel("new-user accuracy % (bars: 10th–90th percentile)")
     ax.legend(fontsize=8, frameon=False, loc="upper left", ncol=1)
-    ax.set_title("(c) 换一个人：要不要校准、怎样校准（校准 = 本人 1 轮，每个动作 3 s）", fontsize=10, loc="left")
+    ax.set_title("(c) New user: calibrate or not, and how (1 round = 3 s per gesture)", fontsize=10, loc="left")
 
     # (d) sensitivity
     ax = fig.add_subplot(gs[1, 1])
@@ -649,20 +660,20 @@ def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
     for k, color in (("A", "#c62828"), ("D", "#1565c0"), ("E", "#2e7d32")):
         mean = np.array([v["mean"] for v in sens[k]]) * 100
         p10 = np.array([v["p10"] for v in sens[k]]) * 100
-        ax.plot(sp, mean, "o-", color=color, label=f"{k} {STRATEGIES[k][0]}")
+        ax.plot(sp, mean, "o-", color=color, label=f"{k} {STRATEGY_EN[k]}")
         ax.fill_between(sp, p10, mean, color=color, alpha=0.10)
         if m.get("uci"):
             ax.plot(1.0, m["uci"]["strategies"][k]["mean"] * 100, "*", color=color, ms=13, mec="black", mew=0.5)
     good = np.array([v["mean"] for v in sens["A_good_contact"]]) * 100
-    ax.plot(sp, good, "o--", color="#c62828", mfc="white", label="A，但所有人接触良好（如凝胶电极）")
+    ax.plot(sp, good, "o--", color="#c62828", mfc="white", label="A, but good contact for everyone (e.g. gel electrodes)")
     ax.axvline(1.0, color="#999", ls=":", lw=0.8)
-    ax.text(1.03, 41.5, "1 = UCI 35 人实测的人间差异", fontsize=8, color="#666")
-    ax.set_xlabel("人与人之间生理差异的大小（倍数）")
-    ax.set_ylabel(f"新用户准确率 %（每点 {sens['n_users']} 名仿真用户，阴影到第 10 百分位）")
+    ax.text(1.03, 99, "1 = spread measured in UCI (35 people)", fontsize=8, color="#666")
+    ax.set_xlabel("between-person physiological spread (× UCI)")
+    ax.set_ylabel(f"new-user accuracy %\n({sens['n_users']} simulated users per point; shade to 10th percentile)")
     ax.set_ylim(40, 102)
     ax.legend(fontsize=8, frameon=False, loc="lower left")
-    ax.set_title("(d) 仿真敏感性（★ = UCI 真实值）", fontsize=10, loc="left")
-    fig.suptitle("跨用户：UCI 真实数据与由 S01 生成的仿真用户（仿真只用于检验流程，不代表实测参与者）", fontsize=13, y=0.995)
+    ax.set_title("(d) Simulation sensitivity (★ = real UCI value)", fontsize=10, loc="left")
+    fig.suptitle("Across users: real UCI data and users simulated from S01 (simulated users test the workflow; they are not participants)", fontsize=13, y=0.995)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 

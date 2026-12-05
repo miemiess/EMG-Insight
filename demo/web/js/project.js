@@ -3,7 +3,7 @@
 "use strict";
 (() => {
   const T = window.PROJECT_TOPICS, GC = window.PROJECT_GROUPS, GROUPS = Object.keys(GC);
-  const GH = "https://github.com/miemiess/ML_GruopWork/blob/main/";
+  const GH = "https://github.com/miemiess/EMG-Insight/blob/main/";
   const FIG = "assets/project/";
   // presentation: steps per scene, so a slide link opens its final, complete state
   const STEPS = [1, 3, 2, 2, 2, 3, 3, 3, 1, 3, 2, 2, 3, 2, 3, 2, 2, 2, 2, 3, 3, 2, 2, 1, 3, 1];
@@ -71,7 +71,7 @@
       </div>
       <div class="tLinks">
         ${slides ? `<span><small>演示</small>${slides}</span>` : ""}
-        ${t.report ? `<span><small>报告</small>${ext(GH + encodeURI("docs/最终报告-提交版.md"), t.report)}${ext(GH + encodeURI("docs/最终报告-提交版.pdf"), "PDF")}</span>` : ""}
+        ${t.report ? `<span><small>报告</small>${ext(GH + encodeURI("docs/Final-Report.md"), t.report)}${ext(GH + encodeURI("docs/Final-Report.pdf"), "PDF")}</span>` : ""}
         ${t.lab ? `<span><small>实验台</small><a href="${t.lab}">打开对应视图 →</a></span>` : ""}
         ${files ? `<span><small>文件</small>${files}</span>` : ""}
         ${(t.links || []).length ? `<span><small>外部</small>${t.links.map(([x, u]) => ext(u, x)).join("")}</span>` : ""}

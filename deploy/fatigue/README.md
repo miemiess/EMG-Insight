@@ -1,27 +1,27 @@
-# 四路肌电疲劳分类
+# Four-muscle EMG fatigue classification
 
-每份 CSV 是一次完整试验。使用同一侧的肱二头肌、三角肌前束、中束和后束四路原始电压，保留 Zenodo 列名及每路前面的秒时间列 `X [s]`。采样率约 1259 Hz，窗长 4 秒，步长 2 秒。保留记录开头：特征以开头约 10 秒为个人基线，并在过去约 30 秒内平滑，都只用已出现的窗口。推理无需评分文件。
+Each CSV is one complete trial with the raw voltages of four muscles on one side (biceps brachii and the anterior, middle and posterior deltoid), keeping the Zenodo column names and the time column `X [s]` before each channel. The sampling rate is about 1259 Hz, windows are 4 s with a 2 s step. Keep the start of the recording: features use roughly the first 10 s as the personal baseline and are smoothed over roughly the past 30 s, always using only windows that have already occurred. Inference does not need a rating file.
 
-## 运行
+## Running
 
-在项目根目录运行。模型位于 `results/runs/fatigue/full_dataset/fatigue_model.joblib`。若从新的检出目录开始，请准备 Zenodo 数据后运行 `python -m emginsight.fatigue.full_dataset` 生成模型、模型卡和评估产物。
+Run from the repository root. The model is `results/runs/fatigue/full_dataset/fatigue_model.joblib`. In a fresh checkout, download it (final report, Appendix A.1) or prepare the Zenodo data and run `python -m emginsight.fatigue.full_dataset` to produce the model, model card and evaluation outputs.
 
-1. 将原始 CSV 放入 `deploy/fatigue/input/`。多份记录用不同文件名，例如 `subject_10_trial_11.csv`。
-2. 启动 Docker Desktop，构建并运行镜像。
+1. Put the raw CSV files in `deploy/fatigue/input/`, with a different name for each recording, for example `subject_10_trial_11.csv`.
+2. Start Docker Desktop, then build and run the image:
 
 ```powershell
 docker compose -f deploy/fatigue/docker-compose.yml build
 docker compose -f deploy/fatigue/docker-compose.yml run --rm predict
 ```
 
-也可以在 VS Code 的 Container Tools 扩展中右键本目录的 `docker-compose.yml` 并选择 **Compose Up**。本地 Python 等价命令为：
+You can also right-click this folder's `docker-compose.yml` in VS Code's Container Tools extension and choose **Compose Up**. The equivalent local Python command is:
 
 ```powershell
 .\.venv\Scripts\python.exe -m emginsight.fatigue.predict --input deploy/fatigue/input --output-dir deploy/fatigue/output
 ```
 
-## 查看结果
+## Results
 
-在 `output/` 中，逐窗 CSV 含起止时间、预测类别及三类概率。0 表示无疲劳，1 表示过渡，2 表示疲劳。每份记录另有一张等级时间线 PNG。`summary.json` 汇总成功与失败记录、类别计数和处理耗时。
+In `output/`, the per-window CSV holds start and end time, the predicted class and the three class probabilities: 0 not tired, 1 transitioning, 2 tired. Each recording also gets a PNG timeline of the level. `summary.json` summarises successful and failed recordings, class counts and processing time.
 
-网页仅回放有一致自感评分的测试窗口。部署预测覆盖所有符合信号要求的完整窗口，因此同一记录的窗口数可能不同。预测类别按时间取累计最大值（评分在试验中只升不降），三类概率为平滑前的原始输出。四折跨人评估中，第二版四路模型的 macro-F1 为 0.496（第一版 0.388），仍低于只看运动时长的 0.526。输出用于复现实验和比较趋势，医学评估仍需独立验证。见[实验报告](../../results/fatigue/full_dataset/report.md)。
+The web lab replays only test windows with a consistent self-report, while deployment predicts every complete window that meets the signal requirements, so the number of windows for the same recording can differ. The predicted class takes the cumulative maximum over time (ratings only rise within a trial); the three probabilities are the raw outputs before that step. In four-fold cross-person evaluation, the second four-muscle model reaches macro-F1 0.496 (first version 0.388), still below elapsed time alone at 0.526. The output is meant for reproducing the experiments and comparing trends; medical assessment would need independent validation. See the [experiment report](../../results/fatigue/full_dataset/report.md) (Chinese).
