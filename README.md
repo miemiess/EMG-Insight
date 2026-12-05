@@ -41,12 +41,13 @@ python -m emginsight.gesture.channel_ablation
 | 目标 | 入口 |
 | --- | --- |
 | 看网页 | [GitHub Pages](https://miemiess.github.io/ML_GruopWork/)，或本地打开 `demo/web/index.html`（先按[网页说明](demo/web/README.md)导出快照）。每个实验台有观察案例、训练过程动画和开发过程三种视图。 |
+| 在线 API | `pip install -e .[api]` 后运行 `uvicorn emginsight.serving.app:app`，打开 `/docs`；或 `docker build -f deploy/api/Dockerfile -t emginsight-api .` 后 `docker run -p 8000:8000 emginsight-api`。手势与疲劳接口、健康检查、监控计数，见[API 说明](deploy/api/README.md)。 |
 | 用 Docker 预测自己的文件 | [部署说明](deploy/README.md)：把数据放进对应的 `input/`，对 Compose 文件执行 **Compose Up**。手势、指力、两日变化、疲劳各一个镜像。 |
 | 复现实验 | `python -m emginsight.gesture.experiment` · `python -m emginsight.gesture.channel_ablation`<br>`python -m emginsight.force.regression` · `python -m emginsight.force.levels` · `python -m emginsight.force.change_experiment`<br>`python -m emginsight.fatigue.full_dataset` · `python -m emginsight.learning_curve`<br>G：`python hardware/tools/analysis/device_experiments.py`（需自采数据，见最终报告附录 A） |
-| 跑测试 | `python -m pytest` |
+| 跑测试 | `python -m pytest`；推送后 GitHub Actions 自动运行测试 → 构建 API 镜像并冒烟测试 → 部署到 Kubernetes（[工作流](.github/workflows/ci-cd.yml)） |
 | 设备端（ESP32-S3 + ADS1292R 采集前臂双通道肌电） | [设备端说明](hardware/README.md)：ESP-IDF v6.1，在 `hardware/` 中执行 `idf.py build`；上位机先 `pip install -e .[hardware]`，再按[上位机说明](hardware/tools/viewer/README.md)运行。目标与步骤见[实施计划](hardware/docs/实施计划-双通道手势识别.md)，电极贴放见[贴放指引](hardware/docs/贴放指引-前臂双通道手势.md)。 |
 
-复现前把公开数据解压到 `data/raw/` 下的对应目录，见[数据准备说明](docs/datasets.md)。模型文件较大，不上传 Git，由各实验命令生成到 `results/runs/`。
+复现前把公开数据解压到 `data/raw/` 下的对应目录，见[数据准备说明](docs/datasets.md)。模型文件较大，不上传 Git，由各实验命令生成到 `results/runs/`；只有在线 API 用的手势与疲劳模型复制在 `deploy/api/models/`。
 
 ## 代码结构
 
@@ -59,11 +60,13 @@ src/emginsight/
   force/       D 指力：同上，另有三档分类与跨日变化
   fatigue/     E 疲劳：同上，含单路与全试验两套实验
   learning_curve.py  跨任务：训练用户数对效果的影响
+  serving/     在线推理 API（FastAPI）
 
 tests/         与 src 同构
 results/       各任务报告与结果表（含 hardware/ 设备实验）；模型和缓存在 runs/（不上传）
 demo/web/      网页：页面、css/、js/，export/ 导出快照并打包到 build/pages
-deploy/        四个 Docker 推理镜像
+deploy/        四个 Docker 批量推理镜像；api/ 在线推理镜像；k8s/ Kubernetes 清单
+.github/       CI/CD 工作流（GitHub Actions）
 docs/          最终报告（md + PDF，build_report_pdf.py 生成）、数据说明、开发日志、课程说明与提案
 data/          本地原始数据（不上传）
 hardware/      设备端：ESP32-S3 + ADS1292R 固件（ESP-IDF 工程）、PySide6 上位机（tools/viewer）、

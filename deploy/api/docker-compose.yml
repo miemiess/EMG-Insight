@@ -1,0 +1,11 @@
+name: emginsight-api
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/api/Dockerfile
+    image: emginsight-api:latest
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

@@ -24,6 +24,13 @@ dev = [
     "jupyterlab>=4,<5",
     "ipykernel>=6,<8",
 ]
+# 在线推理 API src/emginsight/serving/（固定版本见 deploy/api/requirements.txt）
+api = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "python-multipart>=0.0.9,<1",
+    "httpx>=0.27,<1",
+]
 # 设备端上位机 hardware/tools/viewer/
 hardware = [
     "pyside6>=6.6,<7",

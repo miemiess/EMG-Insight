@@ -1,0 +1,5 @@
+# 在线推理 API 的固定依赖（模型依赖见 deploy/requirements.txt）。
+fastapi==0.118.0
+uvicorn==0.37.0
+python-multipart==0.0.20
+httpx==0.28.1

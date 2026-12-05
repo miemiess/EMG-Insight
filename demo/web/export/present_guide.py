@@ -51,10 +51,10 @@ RUBRIC = [
 MLOPS = [
     ("(a) 问题定义与用例", "有", "第 1、5 页；报告第 1 章", ""),
     ("(b) 特征工程与数据清洗", "有", "第 4、6、7、11、15 页", "带通滤波、按人划分、静息归一化、个人基线"),
-    ("(c) 可复现的模型开发与评估", "有", "第 6、8、12、16、23 页", "固定种子 42、模型卡 + SHA-256、163 项测试、验证集选型、测试集只用一次"),
-    ("(d) 打包：Docker 镜像 + API 封装（FastAPI/Flask）", "部分", "第 23 页", "deploy/ 下 4 个 Dockerfile（批量推理）；<b>仓库中没有 FastAPI/Flask 接口</b>"),
-    ("(e) 部署（SageMaker / EC2 / EKS / Kubernetes）", "缺", "—", "网页实验台在 GitHub Pages，只是静态前端，<b>模型没有部署到云</b>"),
-    ("(f) CI/CD（GitHub Actions）", "缺", "—", "<b>没有 .github/workflows</b>，测试只在本地运行"),
+    ("(c) 可复现的模型开发与评估", "有", "第 6、8、12、16、23 页", "固定种子 42、模型卡 + SHA-256、172 项测试、验证集选型、测试集只用一次"),
+    ("(d) 打包：Docker 镜像 + API 封装（FastAPI/Flask）", "有", "第 23 页", "FastAPI 服务 <code>src/emginsight/serving</code>（手势、疲劳接口，/health、/metrics、/docs）；<code>deploy/api/Dockerfile</code>；另有 4 个批量推理镜像"),
+    ("(e) 部署（SageMaker / EC2 / EKS / Kubernetes）", "有", "第 23 页", "<code>deploy/k8s/</code>（2 副本、探针、HPA）；CI 每次推送部署到 kind 集群并测试；配置 KUBE_CONFIG 密钥后同一流程部署到 EKS 等真实集群"),
+    ("(f) CI/CD（GitHub Actions）", "有", "第 23 页", "<code>.github/workflows/ci-cd.yml</code>：测试 → 构建镜像与冒烟测试 → 发布 GHCR → Kubernetes 部署"),
 ]
 
 # what each speaker must get across, and which marks it earns
@@ -68,7 +68,7 @@ BRIEF = {
     4: ("Dataset & Methodology · Evaluation & Results",
         ["中位频率下降 = 疲劳信号；个人基线；60 个输入", "<b>嵌套 4 折交叉验证</b>：13 人每人测一次，选型在每折内重做", "如实报告负面结果：肌电 0.496 &lt; 时长 0.526", "<b>误差分析</b>：过渡类召回 0.22；逐人只有 4/13 胜过时长"]),
     5: ("Model Demonstration · Team Effort & Originality · MLOps (c)(d)",
-        ["自制设备（原创）+ 视频演示", "LDA 一句话原理；85.8%；瓶颈在电极", "换人校准 12 秒 +11 个百分点（仿真要说 simulated）", "可复现与打包：模型卡、Docker、网页、测试", "目标、三点结论、提问——每页一两句即可"]),
+        ["自制设备（原创）+ 视频演示", "LDA 一句话原理；85.8%；瓶颈在电极", "换人校准 12 秒 +11 个百分点（仿真要说 simulated）", "MLOps：模型卡、FastAPI 接口、Docker、GitHub Actions 测试 → 镜像 → Kubernetes 部署", "目标、三点结论、提问——每页一两句即可"]),
 }
 
 # what to get across on each scene (Chinese key points for the speaker)
@@ -95,7 +95,7 @@ POINTS = {
     20: ["5 轮 × 4 个动作，每点一个窗口，前 4 轮训练", "第 2 步：LDA：每类一个均值 + 共享协方差 → 直线边界，毫秒级训练", "第 3 步：第 5 轮测试，红圈是错判；2 特征 70%，6 特征 85.8%"],
     21: ["一名组员、干电极、四类 85.8%", "第 2 步：掌侧噪声 18 倍并混入心电；只用背侧 86.9%", "第 3 步：瓶颈在电极，不在模型"],
     22: ["35 名 UCI 受试者同两位置：不校准 78.4% → 12 秒校准约 90%（域偏移）", "第 2 步：仿真用户必须说 simulated；建议：先校准"],
-    23: ["模型卡 + SHA-256、4 个 Docker 批量推理镜像、交互网页、163 项测试", "第 2 步：实际使用要监控：延迟、输入漂移、“未知”比例、设备状态"],
+    23: ["模型卡 + SHA-256；FastAPI 服务封装手势与疲劳模型（输入校验、/health、/metrics、/docs 可交互）", "GitHub Actions：172 项测试 → 构建 Docker 镜像并冒烟测试 → 发布 GHCR → 部署到 Kubernetes 测试集群（2 副本）", "第 2 步：实际使用要监控：延迟、输入漂移、“未知”比例、设备状态"],
     24: ["提案目标 4 项达成、2 项部分达成；疲劳与单人设备作为局限说明"],
     25: ["多采人比多调参有效", "按人归一化 / 校准最便宜", "选对基线会改变结论"],
     26: ["全部开放；致谢，进入提问；可现场打开网页实验台演示"],
@@ -212,7 +212,7 @@ def build_html(scenes) -> str:
         <p><small>“Model Demonstration” 要求一个可以测试或交互的系统。第 9 页回放与网页实验台一致；建议问答时现场打开网页实验台，让老师自己选一名测试者。</small></p></div>
       <div><h3>端到端 ML 项目六项要求（邮件）</h3>
         <table><tr><th>要求</th><th>现状</th><th>在哪里讲</th><th>说明</th></tr>{mlops}</table>
-        <div class="warn">(d) 的 API、(e) 云部署、(f) GitHub Actions 目前缺失，属于技术分（50 分）的硬性要求。补齐前，第 23 页不要说“已部署”，只讲 Docker 与可复现。</div></div></div>
+        <div class="warn">讲 (e) 时说清楚：每次推送都自动部署到 CI 里的 Kubernetes 测试集群；没有长期运行的公有云实例。问答时可现场运行 <code>docker run -p 8000:8000</code> 后打开 /docs 演示接口。</div></div></div>
     </section>
     <section class="page doc"><h2>二 · 讲稿编写指南</h2>
       <div class="two"><div>
@@ -231,7 +231,7 @@ def build_html(scenes) -> str:
         <h3>用词与诚实</h3><ul>
           <li>说 “people the model has never seen”；macro-F1、accuracy、RMSE 不混用。</li>
           <li>负面结果（疲劳不如时长）和局限（设备只有一人）要主动说；仿真数据一定说 “simulated”。</li>
-          <li>不说没做的事：没有 API、云部署、CI 时不要提 “deployed”。</li></ul>
+          <li>不说没做的事：部署是 CI 中的 Kubernetes 测试集群，不要说成长期在线的云服务。</li></ul>
         <h3>排练与问答</h3><ul>
           <li>按 N 打开讲者备注与计时；全组至少两次完整计时排练，总时长不超过 13:00。</li>
           <li>每人负责回答自己章节的问题；6 人组只有 5 位讲者时，请第 6 位成员负责现场演示网页实验台和控制翻页，确保“所有组员参与”。</li></ul>

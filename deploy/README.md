@@ -1,5 +1,7 @@
 # Docker 批量预测
 
+在线推理（HTTP 接口、Kubernetes 部署与 CI/CD）见 [api/README.md](api/README.md)；下面是按文件夹批量处理的四个镜像。
+
 各任务分别提供 Compose 入口。启动 Docker Desktop 后，在项目根目录构建需要的镜像；构建前请先按任务说明准备模型文件和模型卡。
 
 | 任务 | 输入与目录 | 配置与模型准备 |

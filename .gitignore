@@ -53,6 +53,8 @@ htmlcov/
 *.pkl
 *.pickle
 *.joblib
+# 在线 API 随镜像发布的两个小模型（手势 2.4 MB、疲劳 4 KB），SHA-256 与 results/ 中的模型卡一致
+!/deploy/api/models/*.joblib
 *.npy
 *.npz
 *.h5

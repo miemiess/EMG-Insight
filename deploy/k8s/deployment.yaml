@@ -1,0 +1,34 @@
+# EMGInsight 推理 API 的 Kubernetes 部署：两个副本，按 /health 做就绪与存活探针。
+# CI 在 kind 集群中部署同一份清单；部署到真实集群时用
+#   kubectl set image deployment/emginsight-api api=ghcr.io/<owner>/emginsight-api:<tag>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emginsight-api
+  labels: {app: emginsight-api}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: emginsight-api}
+  template:
+    metadata:
+      labels: {app: emginsight-api}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      containers:
+        - name: api
+          image: emginsight-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}

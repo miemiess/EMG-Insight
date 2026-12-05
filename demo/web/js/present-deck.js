@@ -1172,16 +1172,16 @@
     }});
 
   // ============================================================== 13 · Open and reusable
-  register({chapter: "OPEN", steps: 2, auto: [15, 7], in: {type: "wipe"},
+  register({chapter: "OPEN", steps: 2, auto: [25, 7], in: {type: "wipe"},
     notes: [
-      "To make this reusable, every model has a model card and a SHA-256 checksum, four Docker images run batch prediction, the web lab replays real test people, and 163 automated tests keep every number reproducible.",
+      "To make this usable, every model has a model card and a SHA-256 checksum. A FastAPI service wraps the gesture and fatigue models with input checks, a health endpoint and monitoring counters. On every push, GitHub Actions runs 172 tests, builds the Docker image, smoke-tests it, publishes it and deploys it to a test Kubernetes cluster.",
       "In real use we would monitor latency, input drift, the share of unknown answers, and device health."],
-    html: `<p class="eyebrow">Production ready · open and reusable</p><h1 class="title">Built to be <em>reused and trusted</em></h1>
+    html: `<p class="eyebrow">MLOps · package, test, deploy</p><h1 class="title">Built to be <em>reused and trusted</em></h1>
       <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:34px">
-        ${[["Model card", "SHA-256, hyper-parameters, training split; a mismatched file is refused.", "mint"],
-           ["Docker batch inference", "4 images with input validation and per-window predictions.", "sky"],
-           ["Interactive web lab", "Replays test participants and the model-selection process.", "lav"],
-           ["Reproducible", "163 tests · pinned dependencies · seed 42 · one command per figure.", "amber"]].map((c, i) => `
+        ${[["Model card", "SHA-256, hyper-parameters, training split; a mismatched file is refused at start-up.", "mint"],
+           ["FastAPI service", "/gesture and /fatigue endpoints · input validation · /health · /metrics · try it at /docs.", "sky"],
+           ["CI/CD · GitHub Actions", "172 tests → Docker image + smoke test → GHCR → rollout on Kubernetes (2 replicas).", "lav"],
+           ["Web lab + batch", "Replays test participants; 4 batch Docker images; pinned dependencies, seed 42.", "amber"]].map((c, i) => `
           <div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .18}s;min-height:300px"><span class="tag ${c[2]}">0${i + 1}</span><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join("")}
       </div>
       <div class="card glow" data-at="1" data-morph="c4" style="margin-top:28px"><span class="tag mint">If used in a clinic or at home, monitor</span>
@@ -1196,7 +1196,7 @@
     ["O2", "Estimate finger force on unseen people", "beats the mean baseline for 9 / 9 people; 3-level and two-day change also beat baselines", "done"],
     ["O3", "Predict self-rated fatigue", "beats majority class (0.496 vs 0.215) but not elapsed time (0.526)", "partial"],
     ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 training people lift gesture F1 0.56 → 0.79", "done"],
-    ["O5", "Deliver an open, reproducible pipeline", "163 tests · 4 Docker images · model cards · web lab", "done"],
+    ["O5", "Deliver an open, reproducible pipeline", "172 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
     ["O6", "Validate on our own two-channel device", "85.8% for one volunteer; cross-person evidence from UCI and simulation", "partial"]];
   register({chapter: "WRAP-UP", steps: 1, auto: [9], in: {type: "morph"},
     notes: [
