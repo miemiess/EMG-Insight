@@ -126,13 +126,13 @@
   };
 
   // ============================================================== 1 · Title
-  register({chapter: "INTRO", steps: 1, auto: [19],
+  register({chapter: "INTRO", steps: 1, auto: [21],
     notes: [
-      "Hi, we are Group 12. Our question: when someone puts on a muscle sensor for the first time, can a model trained on other people tell what they are doing? We test this on three public datasets and on a device we built ourselves."],
+      "Imagine putting on a muscle sensor for the very first time. Can a model that was trained on other people tell what you are doing? That is our question. We are Group 12, and we test it on three public datasets and on a device we built ourselves."],
     html: `<canvas id="titleWave" width="1920" height="300"></canvas>
       <div style="margin-top:80px">
         <p class="eyebrow" data-at="0">61.501 Production Ready ML · Group 12 · AI for Social Good</p>
-        <h1 class="title" style="font-size:96px;--d:.15s" data-at="0">Reading muscle signals<br><em>for someone the model<br>has never met</em></h1>
+        <h1 class="title" style="font-size:92px;--d:.15s;max-width:1600px" data-at="0">Can muscle signals reveal<br><em>what a new user is doing?</em></h1>
         <p class="lede" data-at="0" style="--d:.35s">Classic machine learning on surface EMG — gestures, finger force, fatigue — scored only on people the model has never seen, plus a two-channel device we built.</p>
         <div class="members" data-at="0" style="--d:.55s">${["Ma Mingyang", "Han Yuchen", "Zhou Ying", "Wei Xin", "Gao Ruiyan", "Li Ji"].map(n => `<span class="pill">${n}</span>`).join("")}</div>
       </div>`,
@@ -345,7 +345,7 @@
           <div class="dstage"><div class="big mint"><span class="num tickme" data-to="2" data-digits="0"></span><small> channels</small></div><div class="dots" data-i="3"></div></div>
           <p>4-class LDA · ESP32-S3 + ADS1292R · 2000 Hz</p><p class="dsplit" data-at="1">1 volunteer · 5 rounds · each round held out once</p></div>
       </div>
-      <div class="legend" data-at="1" style="margin-top:26px">${Object.entries(SPLITCOL).map(([k, c]) => `<span><i style="background:${c}"></i>${{train: "Train · fit the model", validation: "Validation · choose the model", test: "Test · used once at the end"}[k]}</span>`).join("")}</div>
+      <div class="legend" data-at="1" style="margin-top:26px">${Object.entries(SPLITCOL).map(([k, c]) => `<span><i style="background:${c}"></i>${{train: "Train · fit the model", validation: "Validation · choose the model", test: "Test · held-out participants, scored at the end"}[k]}</span>`).join("")}</div>
       <p class="lede" data-at="1" style="margin-top:18px;--d:.3s">Split by person <b class="mint">before</b> cutting windows: a test person never appears in training or in model choice.</p>`,
     setup(el) {
       const P = 20, D = 15;     // dot pitch and size
@@ -361,7 +361,7 @@
             x0 += Math.max(cols * P, 66) + 16;
           }
           const tr = sp.train.length, va = sp.validation.length, te = sp.test.length;
-          $(".dsplit", box.closest(".card")).textContent = i === 2 ? `${tr} · ${va} · ${te}, then 4-fold CV: everyone tested once` : `fit on ${tr} · choose on ${va} · test once on ${te}`;
+          $(".dsplit", box.closest(".card")).textContent = i === 2 ? `${tr} · ${va} · ${te}, then 4-fold CV: everyone tested once` : `fit on ${tr} · choose on ${va} · test on ${te} held-out`;
         } else {
           for (let r = 0; r < 5; r++) out.push({x: r * 54, y: 0, g: r === 4 ? "test" : "train", text: "R" + (r + 1), w: 46});
           const lab = document.createElement("label"); lab.textContent = "R1–R4 FIT · R5 TESTS · ×5"; lab.style.left = "0px"; lab.style.top = "60px"; box.appendChild(lab);
@@ -462,7 +462,7 @@
   // ============================================================== 4 · Pipeline + the shared modules every task is built on
   const flowNodes = [["01", "Raw records", "check people, channels, timing"], ["02", "Split by person", "grouped · no leakage"],
     ["03", "Windows", "inside one recording only"], ["04", "Features", "RMS · MAV · WL per channel"], ["05", "Model search", "LR · kNN · RF · Ridge · ExtraTrees"],
-    ["06", "Test once", "against a simple baseline"], ["07", "Share", "model card · Docker · web"]];
+    ["06", "Test", "held-out people vs a baseline"], ["07", "Share", "model card · Docker · web"]];
   // what src/emginsight provides at each stage: [name, detail, shared?]
   const MODS = [[["reading.py", "per dataset", 0], ["signal.bandpass", "common", 1]], [["split_subject_ids", "common.splitting", 1]],
     [["windowing.py", "per dataset", 0]], [["extract_time_features", "features", 1]],
@@ -492,12 +492,12 @@
   // ============================================================== 5 · Gesture 1 · train: how the model is built (algorithm walk-through)
   const D = window.EMG_DEVELOPMENT || null;
   const zcol = z => z < 0 ? `rgba(143,211,255,${(.1 + Math.min(1, -z / 1.6) * .6).toFixed(2)})` : `rgba(255,143,155,${(.1 + Math.min(1, z / 1.6) * .6).toFixed(2)})`;
-  register({chapter: "GESTURE", steps: 3, auto: [25, 15, 17], in: {type: "wipe"},
+  register({chapter: "GESTURE", steps: 3, auto: [16, 11, 14], in: {type: "wipe"},
     notes: [
-      "Gestures, step one: training. The model learns from 7,769 windows of the 22 training people. Let us follow one window of participant 18 making a fist: 200 samples on eight channels. For each channel we compute three classic features: root mean square for energy, mean absolute value for amplitude, and waveform length for complexity. The window becomes 24 numbers.",
-      "Next, standardisation. Each feature is shifted and scaled with the mean and spread of the training windows only, so nothing from the test people leaks in. Blue is below the training average, red above.",
-      "Finally, a random forest of a hundred trees. Each node compares one feature with a learned threshold, and this window follows the green path. Every tree votes, and the average vote is the probability: 98 percent fist, which is correct."],
-    html: `<p class="eyebrow">Task C · gestures · 1 train · one 200 ms window · participant ${D ? D.sample.subject : ""}</p><h1 class="title">Train: <em>window → features → forest</em></h1>
+      "How does the forest recognise a fist? Follow one 200-millisecond window from validation participant 18, eight signals on screen. From every signal we take three numbers: energy, amplitude and waveform length. Eight signals times three gives 24 numbers.",
+      "Each number is rescaled with the average and spread of the 22 training people only, so blue means lower than usual and red means higher.",
+      "Then a hundred trees each ask a few questions about these numbers. This tree follows the green path. Every tree votes, and 98 percent of the votes say fist, which is correct."],
+    html: `<p class="eyebrow">Task C · gestures · 1 train · one validation window · participant ${D ? D.sample.subject : ""}</p><h1 class="title">How the forest <em>recognises a fist</em></h1>
       <div class="grid ipgrid">
         <div class="card fade" data-at="0" data-morph="main"><span class="tag">1 · Raw window · 8 channels × 200 samples</span><div id="ipWave"></div>
           <div class="fx3">${[["RMS", "√(Σx²/N)", "energy"], ["MAV", "Σ|x|/N", "amplitude"], ["WL", "Σ|Δx|", "complexity"]].map(([a, b, c], i) => `<div style="--d:${(1.2 + i * .3).toFixed(1)}s"><b>${a}</b><code>${b}</code><small>${c}</small></div>`).join("")}</div></div>
@@ -659,26 +659,25 @@
       });
     }});
 
-  // ============================================================== 8 · Gesture 3 · output: the test set, used once
-  register({chapter: "GESTURE", steps: 3, auto: [21, 10, 18], in: {type: "pan"},
+  // ============================================================== 8 · Gesture 3 · output: seven held-out participants
+  register({chapter: "GESTURE", steps: 3, auto: [18, 10, 17], in: {type: "pan"},
     notes: [
-      "Only now do we open the test set, once. On seven people the model never saw, macro-F1 is 0.773, against 0.049 for always guessing the majority class. Rest is perfect; most errors are gestures that share forearm muscles, for example radial deviation read as wrist extension, 89 times.",
+      "This is the result on seven people the model never saw: macro-F1 0.773, against 0.049 for always guessing the majority class. Look at this highlighted cell: radial deviation was read as wrist extension 89 times. Both movements use the same forearm muscles.",
       "Person by person, the forest always beats the baseline, but the scores spread widely. The hard part is the person, not the model.",
-      "With the threshold fixed on validation, accepted answers are right 93.6 percent of the time, and 59 percent of real gestures are still answered. Four channels keep most of the performance, two lose 0.22: exactly the problem our two-channel device has to solve."],
-    html: `<p class="eyebrow">Task C · gestures · 3 output · 7 held-out people · test set used once</p><h1 class="title">On 7 new people: <em>0.773</em> vs 0.049</h1>
+      "Finally, the model may also say unknown when it is unsure. Out of every 100 known-gesture windows, it accepts about 59, and 93.6 percent of the accepted answers are correct. The rest are left for the user to repeat."],
+    html: `<p class="eyebrow">Task C · gestures · 3 output · held-out participants</p><h1 class="title" style="font-size:64px">Gesture recognition reached <em>0.773 macro-F1</em><br>on seven held-out users</h1>
       <div class="grid" style="grid-template-columns:590px 1fr 1fr;margin-top:22px;align-items:start;gap:22px">
-        <div class="card" data-at="0" style="padding:22px 24px"><span class="tag">Held-out confusion · rows = truth</span><div id="gconf"></div></div>
+        <div class="card" data-at="0" style="padding:22px 24px"><span class="tag">Held-out confusion · rows = truth</span><div id="gconf"></div>
+          <p style="font-size:19px;margin-top:6px"><b class="rose">89</b> radial deviation windows read as wrist extension</p></div>
         <div class="grid" style="gap:20px">
           <div class="card" data-at="0" style="--d:.3s;padding:22px 26px"><span class="tag">Test macro-F1 · 7 unseen people</span><div id="held"></div></div>
           <div class="card" data-at="1" style="padding:22px 26px"><span class="tag">Per person · model vs majority baseline</span><div id="peruser"></div></div>
         </div>
-        <div class="grid" style="gap:20px">
-          <div class="card" data-at="2" style="padding:22px 26px"><span class="tag">With the 0.75 "unknown" threshold</span>
-            <p style="font-size:20px;margin-top:4px">Accuracy of accepted gestures</p>
-            <div class="big" style="font-size:64px"><span class="num muted">77.6%</span> <span class="muted" style="font-size:36px">→</span> <span class="num mint" id="acc1"></span></div>
-            <p style="font-size:20px">Real gestures still answered</p><div class="big amber" style="font-size:64px"><span class="num" id="cov"></span></div></div>
-          <div class="card" data-at="2" style="--d:.3s;padding:22px 26px"><span class="tag">Fewer electrodes · test macro-F1</span><div id="chan"></div></div>
-        </div>
+        <div class="card" data-at="2" style="padding:22px 26px"><span class="tag">With the 0.75 "unknown" threshold</span>
+          <p style="font-size:22px;margin:4px 0 12px">Every 100 known-gesture windows</p><div id="waffle" style="display:flex;justify-content:center"></div>
+          <div class="legend" style="margin-top:12px;font-size:18px;flex-direction:column;align-items:flex-start;gap:4px">
+            <span><i style="background:#b3f690"></i>55 accepted and correct</span><span><i style="background:#ff8f9b"></i>4 accepted but wrong</span><span><i style="background:#3b4656"></i>41 answered “unknown”</span></div>
+          <p style="font-size:20px;margin-top:10px">Accepted ≈ <b class="amber num">59</b> · of these, <b class="mint num">93.6%</b> correct</p></div>
       </div>`,
     setup(el) {
       const g = T.gesture;
@@ -687,12 +686,15 @@
         hbars($("#held", el), [{label: "Random forest", value: g.heldout[0].value, color: "#b3f690"}, {label: "Majority class", value: g.heldout[1].value, color: "#6f7b8d", dim: true}], {w: 560, label: 190, max: 1, row: 56});
         dumbbell($("#peruser", el), g.per_user.rows, {w: 560, row: 40, lo: 0, hi: 1, fmt: v => v.toFixed(2)});
       }
-      hbars($("#chan", el), [["1 channel", .4458], ["2 channels", .5473], ["4 channels", .7129], ["8 channels", .7703]].map(([l, v], i) => ({label: l, value: v, color: i === 1 ? "#ffcf7a" : "#b3f690"})), {w: 560, label: 150, max: 1, row: 50});
+      // 100 known-gesture windows: test coverage 59.0 %, accepted accuracy 93.6 % (2457 windows, metrics.json)
+      const W = svg("svg", {viewBox: "0 0 500 500", width: 330, height: 330, style: {width: "330px", height: "330px"}}, $("#waffle", el));
+      for (let i = 0; i < 100; i++) {
+        const c = i < 55 ? "#b3f690" : i < 59 ? "#ff8f9b" : "#3b4656";
+        svg("rect", {x: (i % 10) * 50 + 3, y: Math.floor(i / 10) * 50 + 3, width: 44, height: 44, rx: 8, fill: c}, W);
+      }
     },
     show(el, k) {
       runTicks($("#held", el), k >= 0);
-      if (k >= 2) { tick($("#acc1", el), 93.6, {suffix: "%"}); tick($("#cov", el), 59.0, {suffix: "%"}); } else { untick($("#acc1", el)); untick($("#cov", el)); }
-      runTicks($("#chan", el), k >= 2);
     }});
 
   // ============================================================== 8a · Inside one force estimate
@@ -741,11 +743,11 @@
     }});
 
   // ============================================================== 9 · Force 2 · select: 72 candidates on the 9 validation people
-  register({chapter: "FORCE", steps: 2, auto: [12, 7], in: {type: "pan"},
+  register({chapter: "FORCE", steps: 2, auto: [14, 7], in: {type: "pan"},
     notes: [
-      "Step two, selection on nine validation people: 72 candidates, three feature scales, two feature sets, ridge or random forest, three smoothing lengths. The scale matters most, not the model.",
-      "Raw features 79.4, divided by own rest 73.9, plus smoothing 71.7. That configuration is frozen."],
-    html: `<p class="eyebrow">Task D · force · 2 select · 9 validation people only</p><h1 class="title">72 candidates: <em>normalising to rest wins</em></h1>
+      "Step two, selection. The biggest gain: each person first rests for four seconds, and the model reads their signals relative to that rest. On nine validation people, error drops from 79.4 to 73.9.",
+      "Averaging the last five windows brings it to 71.7. That configuration is frozen."],
+    html: `<p class="eyebrow">Task D · force · 2 select · 72 candidates compared on 9 validation people</p><h1 class="title" style="font-size:74px;max-width:none">Four seconds of rest <em>improved force estimates</em></h1>
       <div class="grid" style="grid-template-columns:1.25fr 1fr;margin-top:22px;gap:24px;align-items:start">
         <div class="card" data-at="0" data-morph="main" style="padding:22px 26px"><span class="tag">72 = 3 scales × 2 feature sets × 4 models × 3 smoothing · validation RMSE (lower is better)</span><div id="fcand"></div>
           <div class="legend"><span><i style="background:#6f7b8d"></i>Raw</span><span><i style="background:#8fd3ff"></i>Log</span><span><i style="background:#b3f690"></i>Log ÷ own rest</span><span>solid = random forest · dashed = best ridge</span></div></div>
@@ -779,35 +781,57 @@
     },
     show(el, k) { runTicks($("#fcal", el), k >= 1); }});
 
-  // ============================================================== 8 · Force
-  register({chapter: "FORCE", steps: 3, auto: [12, 7, 7], in: {type: "morph"},
+  // ============================================================== 8 · Force 3 · output: one representative press, then the test score
+  register({chapter: "FORCE", steps: 3, auto: [18, 7, 7], in: {type: "morph"},
     notes: [
-      "Step three, output, on a whole test recording: green is our prediction, grey the measured force. The timing of each press is tracked; the peaks are underestimated.",
-      "On the nine test people, used once: RMSE 73.2, against 83.5 for predicting the training mean.",
-      "And the model beats this baseline for all nine unseen people."],
-    html: `<p class="eyebrow">Task D · force · 3 output · 9 held-out people · test set used once</p><h1 class="title">Normalise to rest: <em>beats the baseline for 9 / 9</em></h1>
-      <div class="card" data-at="0" data-morph="main" style="margin-top:20px;padding:20px 26px"><span class="tag">FORCE_7 · measured vs predicted · putEMG raw units</span><div id="fcurve"></div>
-        <div class="legend"><span><i style="background:#cfd6e0"></i>Measured</span><span><i style="background:#b3f690"></i>Predicted (calibrated random forest)</span><span><i style="background:#d5c8fc"></i>Training-mean baseline</span></div></div>
-      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:22px">
-        <div class="card" data-at="1"><span class="tag">Test · average RMSE · lower is better</span><div id="ftest"></div></div>
-        <div class="card" data-at="2"><span class="tag">9 unseen people · RMSE model vs baseline</span><div id="fuser"></div></div>
+      "Step three, output. One press by a test person the model never saw: grey is measured, green predicted. Rise and release happen together, so the timing is right. But at the top, circled, the prediction is about a quarter too low.",
+      "Across all nine test people, the error is 73.2, against 83.5 for always predicting the training average.",
+      "And every one of the nine people improves over that baseline."],
+    html: `<p class="eyebrow">Task D · force · 3 output · 9 held-out participants</p><h1 class="title">Force: <em>right timing</em>, peaks too low</h1>
+      <div class="grid" style="grid-template-columns:1180px 1fr;margin-top:20px;gap:24px;align-items:start">
+        <div class="card" data-at="0" data-morph="main" style="padding:20px 26px"><span class="tag">One press · test participant ${F ? F.metrics.curve_example.subject : ""} (median of the 9) · sensor FORCE_7 · putEMG units</span>
+          <div id="fover" style="margin-top:8px"></div><div id="fcurve"></div></div>
+        <div class="grid" style="gap:22px">
+          <div class="card" data-at="1"><span class="tag">Test RMSE · 9 held-out people · lower is better</span>
+            <div class="big mint" style="font-size:96px;margin-top:6px"><span class="num" id="frmse"></span></div>
+            <p style="font-size:24px">vs <b class="lav">83.5</b> for always predicting the training mean</p></div>
+          <div class="card" data-at="2"><span class="tag">Per person</span>
+            <div class="big" style="font-size:96px;margin-top:6px"><span class="mint">9</span><span class="muted" style="font-size:56px"> / 9</span></div>
+            <p style="font-size:24px">people improved over the baseline</p></div>
+        </div>
       </div>`,
     setup(el) {
       if (!F) return;
-      const W = 1740, H = 330, s = frame($("#fcurve", el), W, H);
-      const tt = F.time, j = 6, x = scale(tt[0], tt.at(-1), 10, W - 10);
-      const vals = F.truth.map(r => r[j]).concat(F.prediction.map(r => r[j]));
-      const y = scale(Math.min(...vals), Math.max(...vals), H - 10, 10);
-      const step = 2, pts = (arr) => arr.filter((_, i) => i % step === 0).map((r, i) => [x(tt[i * step]), y(r[j])]);
-      drawPath(s, path(pts(F.truth)), {stroke: "#cfd6e0", "stroke-width": 1.4, opacity: .75}, "4.5s");
-      drawPath(s, path(pts(F.prediction)), {stroke: "#b3f690", "stroke-width": 2.4}, "4.5s", ".6s");
-      svg("path", {d: `M10,${y(F.base[j])}H${W - 10}`, stroke: "#d5c8fc", "stroke-width": 2, "stroke-dasharray": "8 8", fill: "none"}, s);
-      hbars($("#ftest", el), [
-        {label: "Random forest", value: T.continuous?.heldout?.[0]?.value ?? 73.21, color: "#b3f690", digits: 1},
-        {label: "Training mean", value: 83.46, color: "#d5c8fc", digits: 1, dim: true}], {w: 820, row: 80, label: 230, max: 90});
-      dumbbell($("#fuser", el), F.per_user.map(r => ({subject: r.subject, model: r.rmse_model, baseline: r.rmse_baseline})), {w: 820, row: 34, lo: 40, hi: 120, better: "low", fmt: v => v.toFixed(0)});
+      const j = 6, tt = F.time, t0 = 238.2, t1 = 245.4;
+      // overview strip: the whole test recording, the zoomed press boxed
+      const OW = 1128, OH = 70, o = frame($("#fover", el), OW, OH);
+      const ox = scale(tt[0], tt.at(-1), 4, OW - 4), all = F.truth.map(r => r[j]).concat(F.prediction.map(r => r[j]));
+      const oy = scale(Math.min(...all), Math.max(...all), OH - 4, 4), thin = arr => arr.filter((_, i) => i % 3 === 0).map((r, i) => [ox(tt[i * 3]), oy(r[j])]);
+      drawPath(o, path(thin(F.truth)), {stroke: "#cfd6e0", "stroke-width": 1, opacity: .5}, "1.5s");
+      drawPath(o, path(thin(F.prediction)), {stroke: "#b3f690", "stroke-width": 1.2, opacity: .7}, "1.5s", ".2s");
+      svg("rect", {x: ox(t0), y: 1, width: ox(t1) - ox(t0), height: OH - 2, rx: 4, fill: "#ffcf7a22", stroke: "#ffcf7a", "stroke-width": 2}, o);
+      svg("text", {x: ox(t0) - 8, y: 18, "text-anchor": "end", "font-size": 15, fill: "#ffcf7a", text: "whole test recording · zoomed press →"}, o);
+      // the zoomed press
+      const idx = tt.map((t, i) => i).filter(i => tt[i] >= t0 && tt[i] <= t1);
+      const W = 1128, H = 500, L = 64, s = frame($("#fcurve", el), W, H);
+      const x = scale(t0, t1, L, W - 150), y = scale(-80, 340, H - 40, 12);
+      for (const v of [0, 100, 200, 300]) { svg("line", {x1: L, x2: W - 150, y1: y(v), y2: y(v), class: "gridline"}, s); svg("text", {x: 0, y: y(v) + 5, class: "tick", text: v}, s); }
+      for (let t = 239; t <= 245; t += 2) svg("text", {x: x(t), y: H - 10, "text-anchor": "middle", class: "tick", text: (t - t0).toFixed(0) + " s"}, s);
+      const pts = arr => idx.map(i => [x(tt[i]), y(arr[i][j])]);
+      svg("path", {d: `M${L},${y(F.base[j])}H${W - 150}`, stroke: "#d5c8fc", "stroke-width": 2, "stroke-dasharray": "8 8", fill: "none"}, s);
+      svg("text", {x: W - 140, y: y(F.base[j]) + 6, "font-size": 18, fill: "#d5c8fc", text: "Training mean"}, s);
+      drawPath(s, path(pts(F.truth)), {stroke: "#cfd6e0", "stroke-width": 3.5}, "2s", ".3s");
+      drawPath(s, path(pts(F.prediction)), {stroke: "#b3f690", "stroke-width": 4}, "2s", ".6s");
+      const last = idx.at(-1);
+      svg("text", {x: W - 140, y: y(F.truth[last][j]) + 6, "font-size": 22, "font-weight": 700, fill: "#cfd6e0", class: "dot", style: {"--d": "2.2s"}, text: "Measured"}, s);
+      svg("text", {x: W - 140, y: y(F.prediction[last][j]) + 30, "font-size": 22, "font-weight": 700, fill: "#b3f690", class: "dot", style: {"--d": "2.4s"}, text: "Predicted"}, s);
+      // circle the underestimated peak: largest prediction inside the press vs the measured plateau
+      const press = idx.filter(i => F.truth[i][j] > 150), pk = press.reduce((b, i) => F.prediction[i][j] > F.prediction[b][j] ? i : b, press[0]);
+      const top = Math.max(...press.map(i => F.truth[i][j])), low = F.prediction[pk][j], cx = x(tt[pk]);
+      svg("ellipse", {cx, cy: (y(top) + y(low)) / 2, rx: 70, ry: (y(low) - y(top)) / 2 + 34, fill: "none", stroke: "#ffcf7a", "stroke-width": 3, class: "dot", style: {"--d": "2.8s"}}, s);
+      svg("text", {x: cx + 84, y: (y(top) + y(low)) / 2 + 8, "font-size": 22, fill: "#ffcf7a", class: "dot", style: {"--d": "3s"}, text: `peak ${Math.round((1 - low / top) * 100)}% too low`}, s);
     },
-    show(el, k) { runTicks($("#ftest", el), k >= 1); }});
+    show(el, k) { if (k >= 1) tick($("#frmse", el), T.continuous?.heldout?.[0]?.value ?? 73.21, {digits: 1}); else untick($("#frmse", el)); }});
 
   // ============================================================== 8b · Force · error analysis: per sensor, and a different framing of the same task
   register({chapter: "FORCE", steps: 2, auto: [19, 18], in: {type: "pan"},
@@ -843,18 +867,18 @@
     show(el, k) { runTicks($("#flev", el), k >= 1); }});
 
   // ============================================================== 9a · How the fatigue model decides (algorithm walk-through)
-  register({chapter: "FATIGUE", steps: 3, auto: [16, 14, 9], in: {type: "wipe"},
+  register({chapter: "FATIGUE", steps: 3, auto: [16, 14, 11], in: {type: "wipe"},
     notes: [
       "Task E: predict self-rated fatigue, not tired, transition or tired, from four shoulder and arm muscles. Each four-second window gives five features per muscle. The clearest sign is the median frequency: tired fibres shift power to lower frequencies.",
       "People differ, so each feature is also measured as the change from the first ten seconds of the trial, plus a 30-second trend: 60 inputs. Here the frequency falls by 18 hertz.",
-      "A class-balanced logistic regression gives three probabilities. A self-rating never goes down, so we keep the running maximum over time."],
+      "A class-balanced logistic regression gives three probabilities. In these exercise trials, the recorded ratings never went down, so we keep the running maximum over time."],
     html: `<p class="eyebrow">Task E · fatigue · 1 train · features and model · participant 10 · trial 11 · ${FW ? FW.muscle.toLowerCase() : ""}</p><h1 class="title">From frequency drift <em>to a fatigue level</em></h1>
       <div class="grid" style="grid-template-columns:1100px 1fr;margin-top:18px;gap:26px;align-items:start">
         <div class="card fade" data-at="0" data-morph="main" style="padding:18px 24px"><div id="fwalk"></div><div class="legend">${FAT.map((f, i) => `<span><i style="background:${FATCOL[i]}"></i>${f}</span>`).join("")}<span><i style="background:#d5c8fc"></i>Single window</span><span><i style="background:#b3f690"></i>30 s causal average</span></div></div>
         <div class="grid" style="gap:16px">
           <div class="card compact" data-at="0"><span class="tag">1 · Features · 4 s windows, 2 s step</span><p>Per muscle: log RMS · log MAV · log WL · <b class="mint">mean & median frequency</b>. Tired fibres shift power to lower frequencies.</p></div>
           <div class="card compact" data-at="1"><span class="tag">2 · Per-person baseline · past only</span><p>30 s causal average, <b class="mint">minus the trial's first 10 s</b>, plus a 30 s trend.</p><code class="eq">5 features × 3 versions × 4 muscles = ${FW ? FW.n_features : 60}</code></div>
-          <div class="card compact glow" data-at="2"><span class="tag mint">3 · Classifier + time constraint</span><p>Standardise → class-balanced logistic regression → 3 probabilities → <b class="mint">cumulative max</b>: a rating never goes down.</p></div>
+          <div class="card compact glow" data-at="2"><span class="tag mint">3 · Classifier + time constraint</span><p>Standardise → class-balanced logistic regression → 3 probabilities → <b class="mint">cumulative max</b>: in these trials, recorded ratings never went down.</p></div>
         </div>
       </div>`,
     setup(el) {
@@ -936,19 +960,19 @@
       F.innerHTML = FOLDS.map(([ids, pick], f) => `<div class="fold" style="--d:${(f * .3).toFixed(1)}s"><b>Fold ${f + 1}</b><span class="ppl">${Array.from({length: 13}, (_, q) => q + 1).map(p => `<i class="${ids.includes(p) ? "te" : ""}">${p}</i>`).join("")}</span><em>inner pick: ${pick}</em></div>`).join("");
     }});
 
-  // ============================================================== 9 · Fatigue
-  register({chapter: "FATIGUE", steps: 2, auto: [12, 15], in: {type: "morph"},
+  // ============================================================== 9 · Fatigue 3 · output: the overall comparison first, then one trial
+  register({chapter: "FATIGUE", steps: 2, auto: [13, 12], in: {type: "morph"},
     notes: [
-      "Step three, output. Top row is the self-rating, then our EMG model, then a model that only knows how much time has passed.",
-      "A second design with smoothing and a monotone output raised EMG from 0.388 to 0.496 macro-F1. But elapsed time alone scores 0.526. With this protocol, the muscle signal has not yet beaten the clock."],
+      "Step three, output, over all thirteen people. Elapsed time alone scores 0.526 macro-F1; our four-channel EMG model, after two designs, scores 0.496. The muscle signal has not yet beaten the clock.",
+      "One trial can look different. Here participant 10 reported tired for the last half; EMG caught it, the time-only model never did. Averaged over everyone, the clock still wins."],
     html: `<p class="eyebrow">Task E · fatigue · 3 output · nested 4-fold CV · 13 people</p><h1 class="title">An honest negative: <em>the clock still wins</em></h1>
-      <div class="card" data-at="0" data-morph="main" style="margin-top:22px"><span class="tag">Participant 10 · trial 11 · one bar = one 4-second window</span><div id="fband"></div>
-        <div class="legend" style="margin-top:6px">${FAT.map((f, i) => `<span><i style="background:${FATCOL[i]}"></i>${f}</span>`).join("")}</div></div>
       <div class="grid" style="grid-template-columns:1.2fr 1fr;margin-top:22px;align-items:center">
-        <div class="card" data-at="1"><span class="tag">Four-fold cross-validation · macro-F1</span><div id="fbars"></div></div>
-        <div data-at="1" style="--d:.6s"><p class="headline">EMG improved from <b>0.388 → 0.496</b>, but <span class="amber">elapsed time alone scores 0.526</span>.</p>
-          <p class="lede" style="font-size:22px;margin-top:16px">Without the time baseline, this would have looked like a success.</p></div>
-      </div>`,
+        <div class="card" data-at="0" data-morph="main"><span class="tag">All 13 people · four-fold cross-validation · macro-F1</span><div id="fbars"></div></div>
+        <div data-at="0" style="--d:.6s"><p class="headline"><span class="amber">Elapsed time 0.526</span> vs <b>4-channel EMG 0.496</b></p>
+          <p class="lede" style="font-size:22px;margin-top:16px">Second design: EMG 0.388 → 0.496. Without the time baseline, this would have looked like a success.</p></div>
+      </div>
+      <div class="card" data-at="1" style="margin-top:22px"><span class="tag">One trial can differ · participant 10 · trial 11 · one bar = one 4-second window</span><div id="fband"></div>
+        <div class="legend" style="margin-top:6px">${FAT.map((f, i) => `<span><i style="background:${FATCOL[i]}"></i>${f}</span>`).join("")}</div></div>`,
     setup(el) {
       if (!FF) return;
       const rows = FF.test_predictions.filter(r => r.subject === 10 && r.trial === 11);
@@ -962,18 +986,17 @@
       });
       const G = FF.metrics.grouped_cv;
       hbars($("#fbars", el), [
-        {label: "4-channel EMG", value: G.four.macro_f1, color: "#b3f690"},
-        {label: "EMG + time", value: G.four_time.macro_f1, color: "#8fd3ff"},
         {label: "Elapsed time only", value: G.elapsed.macro_f1, color: "#ffcf7a"},
-        {label: "Majority class", value: G.majority.macro_f1, color: "#6f7b8d", dim: true}], {w: 900, row: 58, label: 240, max: .6});
+        {label: "4-channel EMG", value: G.four.macro_f1, color: "#b3f690"},
+        {label: "Majority class", value: G.majority.macro_f1, color: "#6f7b8d", dim: true}], {w: 900, row: 64, label: 240, max: .6});
     },
-    show(el, k) { runTicks($("#fbars", el), k >= 1); }});
+    show(el, k) { runTicks($("#fbars", el), k >= 0); }});
 
   // ============================================================== 9b · Fatigue · error analysis: the middle class, and person by person
-  register({chapter: "FATIGUE", steps: 2, auto: [18, 12], in: {type: "pan"},
+  register({chapter: "FATIGUE", steps: 2, auto: [14, 14], in: {type: "pan"},
     notes: [
-      "Where does it fail? The confusion matrix points at the middle class. Transition is recalled only 22 percent of the time, and more than half of those windows are called tired. The two ends are easy; the boundary between them is not.",
-      "And person by person, EMG beats the clock for only four of thirteen people. With self-rated labels, the next step is more people and a clearer protocol."],
+      "Where does it fail? In the transition phase: recall is only 22 percent. Look at this cell: when participants report they are starting to tire, the model has often already said tired.",
+      "EMG beats the clock for only four of thirteen people, because here fatigue rises with time. Our next experiment should add rest and recovery phases, so time and fatigue can come apart."],
     html: `<p class="eyebrow">Task E · fatigue · error analysis · nested 4-fold CV · 13 people</p><h1 class="title">Where it fails: <em>the transition phase</em></h1>
       <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:24px;gap:26px;align-items:start">
         <div class="card" data-at="0" style="padding:22px 26px"><span class="tag">4-channel EMG · confusion matrix · rows = self-rating · 23,010 windows</span><div id="fconf" style="max-width:600px;margin:8px auto 0"></div>
@@ -984,13 +1007,15 @@
       if (!FF) return;
       const G = FF.metrics.grouped_cv.four;
       confusion($("#fconf", el), G.confusion_matrix, FAT, {cell: 124, highlight: [1, 2], short: ["Not tired", "Trans.", "Tired"]});
-      $("#frec", el).innerHTML = "Recall · " + G.per_class.map((c, i) => `${FAT[i].toLowerCase()} <b class="${i === 1 ? "amber" : "mint"}">${c.recall.toFixed(2)}</b>`).join(" · ");
+      const tr = G.confusion_matrix[1], toTired = tr[2] / tr.reduce((a, b) => a + b, 0);
+      $("#frec", el).innerHTML = `Transition recall <b class="amber" style="font-size:30px">${Math.round(G.per_class[1].recall * 100)}%</b> · ${Math.round(toTired * 100)}% of transition windows already called tired<br>`
+        + "Recall · " + G.per_class.map((c, i) => `${FAT[i].toLowerCase()} ${Math.round(c.recall * 100)}%`).join(" · ");
       const rows = FF.per_subject.map(r => ({subject: String(r.subject), model: r.four, baseline: r.elapsed})).sort((a, b) => a.subject - b.subject);
       dumbbell($("#fppl", el), rows, {w: 820, row: 38, lo: .3, hi: .7, better: "high", name: "Participant"});
     }});
 
   // ============================================================== 10 · Device
-  register({chapter: "DEVICE", steps: 2, auto: [12, 15], in: {type: "iris", focus: ".video-wrap"},
+  register({chapter: "DEVICE", steps: 2, auto: [11, 15], in: {type: "iris", focus: ".video-wrap"},
     notes: [
       "Can this leave the lab? We built a device: an ESP32-S3 with a two-channel ADS1292R front end at 2000 samples per second. Here it is live.",
       "Where to put two electrodes? On UCI data the best of 28 pairs reaches 89.8 percent, the worst 77. A desktop app guides each recording: placement check, signal check, five rounds of four gestures."],
@@ -1031,7 +1056,7 @@
     }});
 
   // ============================================================== 10b · Fitting LDA on the device recording (algorithm walk-through)
-  register({chapter: "DEVICE", steps: 3, auto: [12, 10, 9], in: {type: "pan"},
+  register({chapter: "DEVICE", steps: 3, auto: [12, 9, 8], in: {type: "pan"},
     notes: [
       "We recorded five rounds of four gestures. Each dot is one window, placed by the amplitude of the two channels; rounds one to four train the model.",
       "Linear discriminant analysis fits one mean per gesture and one shared covariance: straight boundaries, trained in milliseconds, little data needed.",
@@ -1115,7 +1140,7 @@
     }});
 
   // ============================================================== 11 · Device result
-  register({chapter: "DEVICE", steps: 3, auto: [7, 9, 8], in: {type: "morph"},
+  register({chapter: "DEVICE", steps: 3, auto: [7, 8, 7], in: {type: "morph"},
     notes: [
       "So: one group member, dry electrodes, 85.8 percent on four gestures.",
       "The palm-side channel is eighteen times noisier and picks up the heartbeat. The dorsal channel alone even scores 86.9.",
@@ -1143,26 +1168,29 @@
     show(el, k) { if (k >= 0) tick($("#s01acc", el), 85.8, {suffix: "%"}); else untick($("#s01acc", el)); runTicks($("#chonly", el), k >= 1); }});
 
   // ============================================================== 12 · Calibration for a new person
-  const STRAT = [["A", "Others' model, no calibration", 78.4, 56.0], ["B", "+ rest normalisation", 73.2, 54.7], ["C", "Others + own round", 86.1, 75.0],
-    ["D", "Own round only (12 s)", 89.8, 91.6], ["E", "Shared covariance + own means", 90.6, 89.5]];
-  register({chapter: "DEVICE", steps: 2, auto: [13, 7], in: {type: "pan"},
+  // UCI mean · 6-person cohort mean (S01 + SIM01–SIM05) · S01 as the new person (results/hardware/metrics.json)
+  const STRAT = [["A", "Others' model, no calibration", 78.4, 52.3, 45.5], ["B", "+ rest normalisation", 73.2, 48.8, 48.9], ["C", "Others + own round", 86.1, 70.6, 72.4],
+    ["D", "Own round only (12 s)", 89.8, 90.5, 83.7], ["E", "Shared covariance + own means", 90.6, 85.3, 79.1]];
+  register({chapter: "DEVICE", steps: 2, auto: [13, 19], in: {type: "pan"},
     notes: [
       "For new people we used 35 UCI participants at our two positions. Without calibration: 78.4 percent. With twelve seconds of the new person's gestures: about 90. A classic domain shift.",
-      "Simulated profiles, clearly marked as simulated, tell the same story. Recommendation: with two channels, always calibrate first."],
+      "On our device we have one real user plus five simulated users generated from that recording, clearly marked as simulated. Without calibration they reach 52 percent, our real user 45; after one calibration round, 90 and 84. So with two channels, always calibrate first."],
     html: `<p class="eyebrow">Task G · adapting the model to a new person</p><h1 class="title">12 s of calibration <em>buy 11 points</em></h1>
       <div class="card" style="margin-top:22px" data-at="0"><span class="tag">Accuracy for a new person · 4 gestures · 2 electrode positions</span><div id="strat"></div>
-        <div class="legend" style="margin-top:8px"><span><i style="background:#b3f690"></i>UCI · 35 real people</span><span data-at="1" class="fade"><i style="background:#90a4ae"></i>Simulated profiles generated from S01 (pipeline check only, not participants)</span></div></div>`,
+        <div class="legend" style="margin-top:8px"><span><i style="background:#b3f690"></i>UCI · 35 real people</span><span data-at="1" class="fade"><i style="background:#90a4ae"></i>Our device · S01 (real) + 5 simulated users from S01 (pipeline check only, not participants)</span><span data-at="1" class="fade"><i style="background:#ffcf7a;transform:rotate(45deg);border-radius:2px"></i>S01, the real user, as the new person</span></div></div>`,
     setup(el) {
       const W = 1760, H = 560, s = frame($("#strat", el), W, H), y = scale(40, 112, H - 70, 10), gw = W / STRAT.length;
       for (const v of [40, 60, 80, 100]) { svg("line", {x1: 40, x2: W, y1: y(v), y2: y(v), class: "gridline"}, s); svg("text", {x: 0, y: y(v) + 5, class: "tick", text: v + "%"}, s); }
-      STRAT.forEach(([key, name, uci, sim], i) => {
+      STRAT.forEach(([key, name, uci, sim, s01], i) => {
         const cx = gw * i + gw / 2 + 20;
         const g1 = svg("g", {}, s);
         svg("rect", {x: cx - 110, y: y(uci), width: 100, height: y(40) - y(uci), rx: 8, fill: i === 3 || i === 4 ? "#b3f690" : i === 0 ? "#ffcf7a" : "#8fd3ff", class: "bar v", style: {"--d": (i * .2) + "s"}}, g1);
         svg("text", {x: cx - 60, y: y(uci) - 12, "text-anchor": "middle", "font-size": 24, "font-weight": 700, class: "dot", style: {"--d": (i * .2 + .6) + "s"}, text: uci.toFixed(1)}, g1);
         const g2 = svg("g", {"data-at": 1, class: "fade"}, s);
         svg("rect", {x: cx + 4, y: y(sim), width: 100, height: y(40) - y(sim), rx: 8, fill: "#90a4ae", "fill-opacity": .45, stroke: "#cfd8dc", "stroke-dasharray": "6 5", "stroke-width": 2, class: "bar v", style: {"--d": (i * .2) + "s"}}, g2);
-        svg("text", {x: cx + 54, y: y(sim) - 12, "text-anchor": "middle", "font-size": 20, fill: "#a4b0c1", class: "dot", style: {"--d": (i * .2 + .6) + "s"}, text: sim.toFixed(1)}, g2);
+        svg("text", {x: cx + 54, y: y(Math.max(sim, s01)) - 18, "text-anchor": "middle", "font-size": 20, fill: "#a4b0c1", class: "dot", style: {"--d": (i * .2 + .6) + "s"}, text: sim.toFixed(1)}, g2);
+        svg("polygon", {points: `${cx + 54},${y(s01) - 15} ${cx + 69},${y(s01)} ${cx + 54},${y(s01) + 15} ${cx + 39},${y(s01)}`, fill: "#ffcf7a", stroke: "#0b0f15", "stroke-width": 2, class: "dot", style: {"--d": (i * .2 + .9) + "s"}}, g2);
+        svg("text", {x: cx + 120, y: y(s01) + 7, "font-size": 18, fill: "#ffcf7a", class: "dot", style: {"--d": (i * .2 + .9) + "s"}, text: s01.toFixed(1)}, g2);
         svg("text", {x: cx - 6, y: H - 38, "text-anchor": "middle", "font-size": 26, "font-weight": 700, text: key, fill: "#e6ebf2"}, s);
         svg("text", {x: cx - 6, y: H - 10, "text-anchor": "middle", "font-size": 17, fill: "#a4b0c1", text: name}, s);
       });
@@ -1171,25 +1199,39 @@
       svg("text", {x: (ax + bx) / 2, y: y(106), "text-anchor": "middle", "font-size": 28, "font-weight": 700, fill: "#b3f690", class: "dot", style: {"--d": "2.6s"}, text: "+11.4 points with ~12 s of the new person's data"}, s);
     }});
 
-  // ============================================================== 13 · Open and reusable
-  register({chapter: "OPEN", steps: 2, auto: [25, 7], in: {type: "wipe"},
+  // ============================================================== 13 · Reproduce one prediction (MLOps)
+  // output below is the real response of deploy/api for deploy/api/examples/uci_p09_rest_fist.txt (tests/serving/test_api.py)
+  const PRE = "font:19px/1.55 Consolas,monospace;background:#141922;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:12px;white-space:pre-wrap;color:#cfd6e0";
+  register({chapter: "OPEN", steps: 2, auto: [20, 11], in: {type: "wipe"},
     notes: [
-      "To make this usable, every model has a model card and a SHA-256 checksum. A FastAPI service wraps the gesture and fatigue models with input checks, a health endpoint and monitoring counters. On every push, GitHub Actions runs 172 tests, builds the Docker image, smoke-tests it, publishes it and deploys it to a test Kubernetes cluster.",
-      "In real use we would monitor latency, input drift, the share of unknown answers, and device health."],
-    html: `<p class="eyebrow">MLOps · package, test, deploy</p><h1 class="title">Built to be <em>reused and trusted</em></h1>
-      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:34px">
-        ${[["Model card", "SHA-256, hyper-parameters, training split; a mismatched file is refused at start-up.", "mint"],
-           ["FastAPI service", "/gesture and /fatigue endpoints · input validation · /health · /metrics · try it at /docs.", "sky"],
-           ["CI/CD · GitHub Actions", "172 tests → Docker image + smoke test → GHCR → rollout on Kubernetes (2 replicas).", "lav"],
-           ["Web lab + batch", "Replays test participants; 4 batch Docker images; pinned dependencies, seed 42.", "amber"]].map((c, i) => `
-          <div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .18}s;min-height:300px"><span class="tag ${c[2]}">0${i + 1}</span><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join("")}
+      "To reproduce a prediction, take this file: five seconds of raw EMG from test participant 9, resting then making a fist. Start our Docker image and send the file to the gesture endpoint. You get one answer per window, and all 31 labelled windows are correct.",
+      "Behind it, the model checksum is checked at start-up, and every push runs 172 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
+    html: `<p class="eyebrow">MLOps · one prediction, end to end</p><h1 class="title">How to <em>reproduce a prediction</em></h1>
+      <div class="grid" style="grid-template-columns:1fr 1.25fr 1fr;margin-top:26px;gap:22px;align-items:stretch">
+        <div class="card" data-at="0" data-morph="c0" style="--d:0s"><span class="tag mint">1 · Input file</span><h3>uci_p09_rest_fist.txt</h3>
+          <p>5 s of raw EMG · 8 channels · test participant 09, never used in training · rest → fist</p>
+          <pre style="${PRE}">time ch1 … ch8 class
+1223 -3e-05 … -2e-05 1</pre><p class="muted" style="font-size:18px;margin-top:8px">deploy/api/examples/</p></div>
+        <div class="card" data-at="0" data-morph="c1" style="--d:.25s"><span class="tag sky">2 · Run</span><h3>Docker image + one request</h3>
+          <pre style="${PRE};font-size:17px">docker build -f deploy/api/Dockerfile -t emginsight-api .
+
+docker run -p 8000:8000 emginsight-api
+
+curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></div>
+        <div class="card glow" data-at="0" data-morph="c2" style="--d:.5s"><span class="tag lav">3 · Output · JSON</span><h3>One answer per window</h3>
+          <pre style="${PRE}">"windows": 50,
+"predicted_share": {
+  "rest": 0.52, "fist": 0.30,
+  "unknown": 0.18 },
+"evaluation": {
+  "windows": 31, "accuracy": 1.0 }</pre>
+          <p style="font-size:20px;margin-top:10px"><b class="mint">31 / 31</b> labelled windows correct · ~0.1 ms per window</p></div>
       </div>
-      <div class="card glow" data-at="1" data-morph="c4" style="margin-top:28px"><span class="tag mint">If used in a clinic or at home, monitor</span>
-        <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:22px;margin-top:8px">
-          ${[["Latency", "≈ 0.5 ms", "per window (force model)"], ["Input drift", "≥ 6 ch > 3 SD", "rest segment vs 50 training recordings"],
-             ["Gesture 'unknown' rate", "per person", "rising rate = person far from training data"], ["Device health", "lead-off · CRC", "bad frames · resting noise per channel"]].map((m, i) => `
-            <div data-at="1" style="--d:${.2 + i * .15}s"><p class="kicker">${m[0]}</p><div style="font-size:40px;font-weight:700;letter-spacing:-.03em;margin:6px 0" class="mint">${m[1]}</div><p style="font-size:20px">${m[2]}</p></div>`).join("")}
-        </div></div>`});
+      <div class="grid" data-at="1" style="grid-template-columns:repeat(4,1fr);margin-top:22px;gap:18px">
+        ${[["Model card", "SHA-256 checked at start-up; a mismatched file is refused", "c3"], ["172 tests", "run by GitHub Actions on every push", "c4"],
+           ["Docker → Kubernetes", "image smoke-tested, rolled out to a test cluster (2 replicas)", "c5"], ["Monitoring", "/health · /metrics: latency, unknown share, low confidence", ""]].map((m, i) => `
+          <div class="card compact" ${m[2] ? `data-morph="${m[2]}"` : ""} style="--d:${i * .15}s"><p class="kicker">${m[0]}</p><p style="font-size:19px">${m[1]}</p></div>`).join("")}
+      </div>`});
 
   // ============================================================== 14 · Objectives
   const OBJ = [["O1", "Recognise 6 gestures on unseen people", "macro-F1 0.773 vs 0.049 majority", "done"],
@@ -1197,17 +1239,19 @@
     ["O3", "Predict self-rated fatigue", "beats majority class (0.496 vs 0.215) but not elapsed time (0.526)", "partial"],
     ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 training people lift gesture F1 0.56 → 0.79", "done"],
     ["O5", "Deliver an open, reproducible pipeline", "172 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
-    ["O6", "Validate on our own two-channel device", "85.8% for one volunteer; cross-person evidence from UCI and simulation", "partial"]];
+    ["O6", "Validate on our own two-channel device", "85.8% for one real user; cross-person evidence from UCI (35 people) and 5 simulated users", "partial"]];
   register({chapter: "WRAP-UP", steps: 1, auto: [9], in: {type: "morph"},
     notes: [
-      "Against our proposal: four objectives met, two partially. Fatigue does not beat the clock, and the device has one volunteer so far."],
-    html: `<p class="eyebrow">Did we deliver?</p><h1 class="title">Objectives: <em>4 met</em>, 2 partial</h1>
-      <div class="grid" style="gap:14px;margin-top:30px">
-        ${OBJ.map((o, i) => `<div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .22}s;padding:22px 30px;display:grid;grid-template-columns:80px 1fr 1.3fr 150px;gap:24px;align-items:center">
-          <span style="font:700 30px Georgia" class="${o[3] === "done" ? "mint" : "amber"}">${o[0]}</span>
-          <b style="font-size:25px">${o[1]}</b><span style="font-size:21px;color:#c3cbd7">${o[2]}</span>
-          <span class="pill" style="justify-content:center;${o[3] === "done" ? "color:#d7f8ca;border-color:#5e8a55" : "color:#ffe3b0;border-color:#a8854a"}">${o[3] === "done" ? "✓ met" : "◐ partial"}</span></div>`).join("")}
-      </div>`});
+      "Two objectives are partly met: fatigue is still below the time baseline, and the device has one real user so far."],
+    html: `<p class="eyebrow">Did we deliver? · full table in the report</p><h1 class="title">Two objectives <em>partly met</em></h1>
+      <div class="grid" style="gap:18px;margin-top:30px">
+        ${OBJ.filter(o => o[3] === "partial").map((o, i) => `<div class="card" data-at="0" data-morph="c${i}" style="--d:${i * .25}s;padding:28px 34px;display:grid;grid-template-columns:90px 1fr 1.4fr;gap:28px;align-items:center">
+          <span style="font:700 36px Georgia" class="amber">${o[0]}</span><b style="font-size:30px">${o[1]}</b><span style="font-size:25px;color:#e6ebf2">${o[2]}</span></div>`).join("")}
+      </div>
+      <div class="card compact" data-at="0" data-morph="c2" style="--d:.6s;margin-top:26px;opacity:.85"><span class="tag mint">Met · for reference</span>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:18px;margin-top:8px">
+          ${OBJ.filter(o => o[3] === "done").map(o => `<p style="font-size:18px"><b class="mint">${o[0]}</b> ${o[1]}<br><span class="muted">${o[2]}</span></p>`).join("")}
+        </div></div>`});
 
   // ============================================================== 15 · Takeaways
   register({chapter: "WRAP-UP", steps: 3, auto: [8, 7, 7], in: {type: "glide"},

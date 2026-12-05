@@ -32,7 +32,7 @@ Within-user spread (round to round, within a hold, reaction times) comes from S0
 
 Run from the repository root:
     .venv\\Scripts\\python hardware\\tools\\analysis\\simulate_users.py
-Writes data/interim/AD1292_simulated/SIM01..SIM09/session_sim_1/{session.json, gestures_1/}
+Writes data/interim/AD1292_simulated/SIM01..SIM05/session_sim_1/{session.json, gestures_1/}
 in the format of hardware/tools/viewer/recording.py (read with recording.load_recording).
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ from recording import load_recording  # noqa: E402
 S01 = REPO / "data" / "raw" / "AD1292" / "S01" / "session_20261203_4" / "gestures_1"
 OUT = REPO / "data" / "interim" / "AD1292_simulated"
 SEED = 2026
-N_USERS = 9
+N_USERS = 5
 
 # Between-user spread, SD of the natural log, measured on UCI (35 subjects, 0 + 135 deg).
 SIGMA_GAIN = 0.48        # channel gain: mean active level per channel

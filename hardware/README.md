@@ -21,7 +21,7 @@
 | 数据上传 | ✅ [components/emg_link/](components/emg_link/)：厂家帧格式 + 原始码扩展（序号、导联脱落、CRC16），默认走 USB 口，见 [通信协议](docs/通信协议.md)。2026-11-29 实测 2000 / 1000 SPS 无丢样、无 CRC 错 |
 | 上位机 | ✅ [tools/viewer/](tools/viewer/)（PySide6）：实时波形、频谱、RMS 趋势、导联脱落、链路质量，无损录制 |
 | 电极位置 | ✅ 由 UCI 手势数据确定：掌侧屈肌中心 + 背侧偏拇指侧伸腕肌，见[贴放指引](docs/贴放指引-前臂双通道手势.md) |
-| 双通道手势识别 | 🟡 2026-12-03 一名组员实测（干电极，5 轮 × 4 个动作）：留一轮准确率 85.8%，屈腕召回最低（59%），原因是掌侧 CH1 噪声大（静息 58.7 µV，背侧 3.3 µV）并混入心电。分析与跨用户对照见 [tools/analysis/](tools/analysis/) 和 [results/hardware/](../results/hardware/report.md)，报告第 7 节 |
+| 双通道手势识别 | 🟡 2026-12-03 一名组员实测（干电极，5 轮 × 4 个动作）：留一轮准确率 85.8%，屈腕召回最低（59%），原因是掌侧 CH1 噪声大（静息 58.7 µV，背侧 3.3 µV）并混入心电。跨用户对照用 UCI 35 名真实受试者和由 S01 生成的 5 名仿真用户（1 实测 + 5 仿真，仿真不是参与者），见 [tools/analysis/](tools/analysis/) 和 [results/hardware/](../results/hardware/report.md)，报告第 7 节 |
 
 工程最初来自 IDF v6.1 官方示例 `spi_master/hd_eeprom`，示例的 EEPROM 驱动和入口文件已删除，只保留了组件化的结构。
 

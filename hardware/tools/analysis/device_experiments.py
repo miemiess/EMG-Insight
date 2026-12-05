@@ -4,7 +4,7 @@ Measured:   data/raw/AD1292/S01/session_20261203_4/gestures_1 - one volunteer, d
             5 rounds x (rest, fist, wrist flexion, wrist extension), 3 s holds
 Public:     UCI EMG for Gestures at the two electrode positions the device uses
             (0 deg palmar flexors + 135 deg dorsal-radial extensors), 35 real subjects
-Simulated:  SIM01..SIM09 from simulate_users.py (derived from S01; simulation, not participants)
+Simulated:  SIM01..SIM05 from simulate_users.py (derived from S01; simulation, not participants)
 
 Pipeline everywhere: 20-450 Hz band-pass + 50 Hz notches, 200 ms windows / 50 ms step,
 log RMS / MAV / WL per channel, LDA. Within a recording, leave-one-round-out.
@@ -618,7 +618,8 @@ def plot_cohort(rec: dict, sims: list[dict], m: dict, path: Path) -> None:
     groups = []
     if m.get("uci"):
         groups.append(("UCI 真实 35 人（同两位置）", m["uci"]["strategies"], "#455a64"))
-    groups.append(("仿真队列 10 人（S01 + 9 名仿真）", m["cohort"]["strategies"], "#90a4ae"))
+    n = len(m["cohort"]["users"])
+    groups.append((f"队列 {n} 人（S01 + {n - 1} 名仿真）", m["cohort"]["strategies"], "#90a4ae"))
     w = 0.38
     for gi, (gname, st, color) in enumerate(groups):
         xs, mean, lo, hi = [], [], [], []
@@ -703,7 +704,7 @@ def write_report(m: dict, path: Path) -> None:
     for k, v in e["models"].items():
         lines.append(f"| 模型：{k} | {v['accuracy'] * 100:.1f}% |")
     lines += ["", "![S01 实测信号](s01_signals.png)", "", "![S01 实测结果](s01_results.png)", "",
-              "## 跨用户（UCI 真实 + 仿真）", "", "| 策略 | 说明 | UCI 平均 | 仿真队列平均 | S01 作为新用户 |",
+              "## 跨用户（UCI 真实 + 仿真）", "", "| 策略 | 说明 | UCI 平均 | 6 人平均（S01 + 5 名仿真） | S01 作为新用户 |",
               "| --- | --- | ---: | ---: | ---: |"]
     for k, (name, desc) in STRATEGIES.items():
         u = f"{m['uci']['strategies'][k]['mean'] * 100:.1f}%" if m.get("uci") and k in m["uci"]["strategies"] else "—"
