@@ -71,7 +71,7 @@
       </div>
       <div class="tLinks">
         ${slides ? `<span><small>演示</small>${slides}</span>` : ""}
-        ${t.report ? `<span><small>报告</small>${ext(GH + encodeURI("docs/Final-Report.md"), t.report)}${ext(GH + encodeURI("docs/Final-Report.pdf"), "PDF")}</span>` : ""}
+        ${t.report ? `<span><small>报告</small>${ext(GH + encodeURI("docs/Final-Report.pdf"), "PDF · " + t.report)}</span>` : ""}
         ${t.lab ? `<span><small>实验台</small><a href="${t.lab}">打开对应视图 →</a></span>` : ""}
         ${files ? `<span><small>文件</small>${files}</span>` : ""}
         ${(t.links || []).length ? `<span><small>外部</small>${t.links.map(([x, u]) => ext(u, x)).join("")}</span>` : ""}

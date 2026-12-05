@@ -64,6 +64,11 @@ htmlcov/
 *.tar
 *.gz
 
+# Report sources are kept locally; publish the matching PDFs only.
+/docs/Final-Report.md
+/docs/最终报告-提交版.md
+/docs/答辩QA指南.md
+
 # 本地配置与 Notebook
 .ipython/
 .jupyter/

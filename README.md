@@ -6,7 +6,7 @@ Ma Mingyang, Han Yuchen, Zhou Ying, Wei Xin, Gao Ruiyan and Li Ji
 
 Can surface electromyography (sEMG) tell us which gesture a new user is making, how much force they exert, or how tired they feel? We tested classical machine learning on three public datasets and built a two-channel forearm recorder. The project explores assistive interaction, prosthetics and rehabilitation in an offline research setting; it is not for clinical use.
 
-We completed data preparation, shared features and models, the three public-data experiments, a gesture channel-count study and prototype testing. Read the [final report](docs/Final-Report.pdf) or its [Markdown source](docs/Final-Report.md). Internal working documents (development log, hardware planning notes, the generated experiment reports under `results/` and presentation notes) are in Chinese; every number needed is in the final report.
+We completed data preparation, shared features and models, the three public-data experiments, a gesture channel-count study and prototype testing. Read the [final report](docs/Final-Report.pdf). Internal working documents (development log, hardware planning notes, the generated experiment reports under `results/` and presentation notes) are in Chinese; every number needed is in the final report.
 
 ## Results
 

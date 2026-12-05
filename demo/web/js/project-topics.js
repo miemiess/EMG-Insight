@@ -1,5 +1,5 @@
 // Project explorer content (project.html): every part of EMGInsight as short, checked topics.
-// All numbers come from docs/Final-Report.md (same section numbers as the Chinese 最终报告-提交版.md) and results/; figures are copied into assets/project/
+// All numbers come from the final reports (same section numbers) and results/; figures are copied into assets/project/
 // by demo/web/export/project_figures.py. Fields: id, group, title, zh (search words), lede, points,
 // table {head, rows}, figs [[file, caption]], slides (presentation scene numbers), report, files, links, lab.
 "use strict";
