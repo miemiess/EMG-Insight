@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMGInsight · 项目全览</title>
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/lab.css"><link rel="stylesheet" href="css/project.css">
+<header class="labHeader" data-lab="project"></header><script src="js/lab.js"></script>
+<main class="proj">
+  <div class="intro"><div><p class="eyebrow">PROJECT EXPLORER · Q&amp;A</p><h1>项目<span>全览</span></h1></div>
+    <div class="projTools">
+      <label class="projFind"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>
+        <input id="find" type="search" placeholder="Search · 搜索：fatigue baseline / 电极 / kubernetes / leakage" autocomplete="off" spellcheck="false"></label>
+      <button id="big" type="button" title="放大字号，便于投影">投影大字</button>
+    </div></div>
+  <nav class="groupRail" id="groups" aria-label="按主题筛选"></nav>
+  <div class="projGrid">
+    <aside id="list" aria-label="主题列表"></aside>
+    <article id="topic" aria-live="polite"></article>
+  </div>
+  <footer>EMGInsight · 全部数字取自最终报告与 results/ · ←/→ 切换主题 · / 搜索 · 点击图片放大</footer>
+</main>
+<div id="lightbox" hidden><img alt=""><p></p></div>
+<script src="js/project-topics.js"></script><script src="js/project.js"></script>
+</html>

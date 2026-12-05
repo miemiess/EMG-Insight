@@ -48,7 +48,7 @@
       if (STILL || h.instant) { el.textContent = fmt(to); return; }
       const t0 = performance.now();
       const run = now => {
-        const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        const k = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - k, 3);   // rAF time can precede t0
         el.textContent = fmt(from + (to - from) * e);
         if (k < 1) el._raf = requestAnimationFrame(run);
       };
@@ -147,7 +147,7 @@
   // an element waiting for its data-at reveal sits 26px lower; measure where it will land
   const pending = el => (el.matches("[data-at]:not(.in):not(.fade)") ? 26 : 0);
 
-  function runFx(type, cfg, O, N, forward, chapter) {
+  function runFx(type, cfg, O, N, forward, chapter, k = 0, oldK = 0) {
     const A = [], ghosts = [], d = forward ? 1 : -1;
     const anim = (el, frames, opts) => { const a = el.animate(frames, {fill: "both", ...opts}); A.push(a); return a; };
     let reveal = 300;
@@ -159,7 +159,9 @@
     if (type === "morph") {                    // measure in final layout before anything moves
       N.style.visibility = "visible"; N.style.transform = "none"; N.style.opacity = "0";
       const olds = new Map(h.$$("[data-morph]", O).map(e => [e.dataset.morph, e]));
-      pairs = h.$$("[data-morph]", N).filter(e => olds.has(e.dataset.morph))
+      // only pair cards that are on screen on both sides: a card waiting for a later step must not fly in early
+      const shown = (el, at) => { const a = el.closest("[data-at]"); return !a || Number(a.dataset.at) <= at; };
+      pairs = h.$$("[data-morph]", N).filter(e => olds.has(e.dataset.morph) && shown(e, k) && shown(olds.get(e.dataset.morph), oldK))
         .map(e => ({o: olds.get(e.dataset.morph), n: e, a: stageBox(olds.get(e.dataset.morph)), b: stageBox(e, pending(e))}));
     }
     O.classList.remove("active"); O.classList.toggle("past", forward);
@@ -277,7 +279,7 @@
         s.el.classList.remove("past");
         s.el.classList.add("active");
       } else {
-        delay = runFx(type, boundary.in || {}, old.el, s.el, forward, s.chapter);
+        delay = runFx(type, boundary.in || {}, old.el, s.el, forward, s.chapter, k, step);
       }
       index = i;
       s.enter && (s.stop = s.enter(s.el, h) || null);
