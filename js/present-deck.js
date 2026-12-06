@@ -1215,7 +1215,7 @@
       `<polygon points="${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `${(31 * Math.cos(a)).toFixed(1)},${(31 * Math.sin(a)).toFixed(1)}`; }).join(" ")}" fill="#4f7fd9" stroke="#8fb3ff" stroke-width="2" stroke-linejoin="round"/><g class="spin">${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `<line x1="0" y1="0" x2="${(19 * Math.cos(a)).toFixed(1)}" y2="${(19 * Math.sin(a)).toFixed(1)}" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`; }).join("")}<circle r="12" fill="none" stroke="#fff" stroke-width="3.5"/><circle r="4" fill="#fff"/></g>`,
       // monitoring: live trace
       `<rect x="-32" y="-26" width="64" height="52" rx="9" fill="none" stroke="#ffcf7a" stroke-width="4"/><polyline class="trace" points="-24,4 -12,4 -6,-12 2,16 8,-4 13,4 24,4" fill="none" stroke="#ffcf7a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`];
-    const names = [["GitHub", "push to main"], ["GitHub Actions", "172 tests"], ["Docker", "build · SHA-256 check · smoke test"], ["Kubernetes", "test cluster · 2 replicas"], ["Monitoring", "/health · /metrics"]];
+    const names = [["GitHub", "push to main"], ["GitHub Actions", "175 tests"], ["Docker", "build · SHA-256 check · smoke test"], ["Kubernetes", "test cluster · 2 replicas"], ["Monitoring", "/health · /metrics"]];
     const line = `M${X(0)},${Y}H${X(4)}`;
     return `<svg viewBox="0 0 1740 172" style="width:100%;height:auto;display:block">
       <path d="${line}" stroke="#2f3a4a" stroke-width="4" fill="none"/><path d="${line}" class="flow" stroke="#b3f690" stroke-width="4" fill="none" stroke-dasharray="8 16" opacity=".55"/>
@@ -1233,6 +1233,27 @@
   // Run: replays the real response of POST /gesture/predict-file for this file (assets/present/api-demo.js,
   // exported by export/present_api.py and checked against the live API in tests/serving/test_api.py)
   const A = window.API_DEMO || null;
+  // live inference: the exported forest (data/simulator-data.js, same SHA-256 as the API model) runs in this
+  // browser on every window of the real file (js/simulation.js inferGesture: RMS/MAV/WL → standardise → 100 trees)
+  const SIMM = window.EMG_SIMULATOR || null;
+  const ROWS = A && A.signal_i5 ? A.signal_i5.map(r => r.map(v => v / 1e5)) : null;
+  function apiLive() {
+    const REC = A.response.predictions, size = A.response.window_size, thr = A.response.reject_threshold;
+    const t1 = performance.now();
+    const out = REC.map(r => {
+      const {p} = inferGesture(ROWS.slice(r.start_sample, r.start_sample + size), SIMM);
+      const probabilities = {};
+      SIMM.classes.forEach((c, k) => { probabilities[API_NAMES[c - 1]] = p[k]; });
+      const confidence = Math.max(...p), top = SIMM.classes[p.indexOf(confidence)];
+      return {start_sample: r.start_sample, time_ms: r.time_ms, probabilities, confidence,
+              name: confidence < thr ? "unknown" : API_NAMES[top - 1]};
+    });
+    const ms = (performance.now() - t1) / out.length;
+    // compare with the API's response for the same file (its probabilities are rounded to 4 decimals)
+    const same = out.filter((w, j) => w.name === REC[j].name &&
+      API_NAMES.every(k => Math.abs(w.probabilities[k] - REC[j].probabilities[k]) < 1e-4)).length;
+    return {P: out, ms, same};
+  }
   const API_NAMES = ["rest", "fist", "wrist flexion", "wrist extension", "radial deviation", "ulnar deviation"];
   const API_COL = {"rest": GCOL[0], "fist": GCOL[1], "unknown": "#2b3240"};
   const apiShare = (n, total) => (total ? n / total : 0).toFixed(2);
@@ -1264,8 +1285,8 @@
   }
   register({chapter: "OPEN", steps: 2, auto: [20, 11], in: {type: "wipe"},
     notes: [
-      "This file is five seconds of raw EMG from test participant 9, resting then making a fist. Press Run: the file goes through the same endpoint our Docker image serves. Each 200-sample window becomes 24 features, is standardised and passes through 100 trees. Below 0.75 confidence the answer is unknown. All 31 labelled windows are correct.",
-      "Behind it, the model checksum is checked at start-up, and every push runs 172 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
+      "This file is five seconds of raw EMG from test participant 9, resting then making a fist. Press Run: this browser now runs our trained forest on it, the same model file our API serves. Each 200-sample window becomes 24 features, is standardised and passes through 100 trees. Below 0.75 confidence the answer is unknown. All 31 labelled windows are correct, and every window matches the API's answer.",
+      "Behind it, the model checksum is checked at start-up, and every push runs 175 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
     html: `<p class="eyebrow">MLOps · one prediction, end to end</p>
       <div class="apiHead"><h1 class="title">How to <em>reproduce a prediction</em></h1>
         <button class="runBtn" id="apiRun" type="button"><span>▶ Run</span><kbd>R</kbd></button></div>
@@ -1286,10 +1307,11 @@
 docker run -p 8000:8000 emginsight-api
 
 curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></div>
-          <div class="live"><span class="tag sky">2 · Run · POST /gesture/predict-file</span><h3 id="apiWin">Window — / 50</h3>
+          <div class="live"><span class="tag sky">2 · Run · live in this browser</span><h3 id="apiWin">Window — / 50</h3>
             <div class="apiFlow" id="apiFlow"><span>200 × 8 samples</span><i>→</i><span>24 features</span><i>→</i><span>standardise</span><i>→</i><span>100 trees</span></div>
             <div id="apiProbs">${API_NAMES.map(k => `<div class="apiP"><span>${k}</span><div class="bar"><b style="background:${GCOL[API_NAMES.indexOf(k)]}"></b><u></u></div><output>0.00</output></div>`).join("")}</div>
-            <p id="apiVerdict" style="font-size:21px;margin-top:10px;min-height:66px">&nbsp;</p></div></div></div>
+            <p id="apiVerdict" style="font-size:21px;margin-top:10px;min-height:66px">&nbsp;</p>
+            <p class="apiCheck" id="apiCheck">&nbsp;</p></div></div></div>
         <div class="card glow" data-at="0" data-morph="c2" style="--d:.5s"><div class="swap">
           <div class="preset"><span class="tag lav">3 · Output · JSON</span><h3>One answer per window</h3>
             <pre style="${PRE}">"windows": 50,
@@ -1299,7 +1321,7 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
 "evaluation": {
   "windows": 31, "accuracy": 1.0 }</pre>
             <p style="font-size:20px;margin-top:10px"><b class="mint">31 / 31</b> labelled windows correct · ~0.1 ms per window</p></div>
-          <div class="live"><span class="tag lav">3 · Output · 200 OK · JSON</span><h3>One answer per window</h3>
+          <div class="live"><span class="tag lav">3 · Output · JSON, as the API returns it</span><h3>One answer per window</h3>
             <div class="apiGrid" id="apiGrid">${A ? A.response.predictions.map(() => "<i></i>").join("") : ""}</div>
             <div class="apiLegend"><span><i style="background:${GCOL[0]}"></i>rest</span><span><i style="background:${GCOL[1]}"></i>fist</span><span><i style="background:#2b3240;border:1.5px solid #6f7b8d"></i>unknown</span><span><i class="dash"></i>not scored</span><span>✓ correct</span></div>
             <div class="apiShare" id="apiShare"><b style="background:${GCOL[0]}"></b><b style="background:${GCOL[1]}"></b><b style="background:#4a5466"></b></div>
@@ -1315,7 +1337,8 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
       $$("#apiGrid i", el).forEach((cell, j) => cell.classList.toggle("sc", A.truth[j] != null));   // dashed = not scored
     },
     enter(el) {
-      const btn = $("#apiRun", el), cv = $("#apiWave", el), P = A ? A.response.predictions : [];
+      const btn = $("#apiRun", el), cv = $("#apiWave", el);
+      let P = A ? A.response.predictions : [], live = null;
       const rows = $$(".apiP", el), chips = $$("#apiFlow span", el), cells = $$("#apiGrid i", el), shares = $$("#apiShare b", el);
       let stopLoop = null;
       const reset = () => {
@@ -1365,13 +1388,19 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
         $("#apiAcc", el).textContent = `${correct} / ${scored}`;
         $("#apiJson", el).textContent = apiJson(n, c, scored, correct);
         if (done) {
-          $("#apiMs", el).textContent = ` · ${A.response.ms_per_window.toFixed(2)} ms / window`;
+          $("#apiMs", el).textContent = ` · ${(live ? live.ms : A.response.ms_per_window).toFixed(2)} ms / window`;
           $("#apiDone", el).classList.add("fin");
         }
+        $("#apiCheck", el).innerHTML = !live ? "replay of the API's recorded response"
+          : `computed live in this browser · same model file as the API (SHA-256 ${A.model_sha256.slice(0, 8)}…)` +
+            (done ? `<br><b class="${live.same === P.length ? "mint" : "rose"}">${live.same === P.length ? "✓" : "✗"} matches the API response in ${live.same} / ${P.length} windows</b>` : "");
       };
       const run = () => {
         if (!A || btn.disabled) return;
         reset(); el.classList.add("ran"); btn.disabled = true;
+        // run the model now; fall back to the recorded response only if the browser model is missing
+        live = SIMM && ROWS && typeof inferGesture === "function" ? apiLive() : null;
+        P = live ? live.P : A.response.predictions;
         show(0, false);
         if (h.STILL) { show(P.length, true); btn.disabled = false; btn.firstElementChild.textContent = "↻ Run again"; return; }
         const t0 = performance.now() + 600;           // let the cards swap first
@@ -1396,7 +1425,7 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
     ["O2", "Estimate finger force on unseen people", "beats the mean baseline for 9 / 9 people; 3-level and two-day change also beat baselines", "done"],
     ["O3", "Predict self-rated fatigue", "beats majority class (0.496 vs 0.215) but not elapsed time (0.526)", "partial"],
     ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 training people lift gesture F1 0.56 → 0.79", "done"],
-    ["O5", "Deliver an open, reproducible pipeline", "172 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
+    ["O5", "Deliver an open, reproducible pipeline", "175 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
     ["O6", "Validate on our own two-channel device", "85.8% for one real user; cross-person evidence from UCI (35 people) and 5 simulated users", "partial"]];
   register({chapter: "WRAP-UP", steps: 1, auto: [9], in: {type: "morph"},
     notes: [
@@ -1461,10 +1490,11 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
       <div style="margin-top:110px">
         <p class="eyebrow" data-at="0">Thank you</p>
         <h1 class="title" style="font-size:110px" data-at="0">Questions?</h1>
-        <div class="grid" style="grid-template-columns:repeat(3,auto);justify-content:start;gap:16px;margin-top:30px;--d:.3s" data-at="0">
+        <div class="grid" style="grid-template-columns:repeat(2,auto);justify-content:start;gap:16px;margin-top:30px;--d:.3s" data-at="0">
           <a class="pill golink" href="https://github.com/miemiess/EMG-Insight" target="_blank" rel="noopener">Code <b>github.com/miemiess/EMG-Insight</b> ↗</a>
           <a class="pill golink" href="project.html" target="_blank" rel="noopener">Web lab <b>miemiess.github.io/EMG-Insight</b> ↗</a>
-          <a class="pill golink" href="https://github.com/miemiess/EMG-Insight/actions" target="_blank" rel="noopener"><b>172</b> tests · <b>5</b> Docker images · CI/CD ↗</a>
+          <a class="pill golink" href="https://github.com/miemiess/EMG-Insight/actions/workflows/ci-cd.yml" target="_blank" rel="noopener">CI/CD workflow <b>175 tests · Docker · Kubernetes</b> ↗</a>
+          <a class="pill golink" href="index.html#simulation" target="_blank" rel="noopener">Run the model <b>live in the browser</b> ↗</a>
         </div>
       </div>`,
     enter(el) {

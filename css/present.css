@@ -486,3 +486,4 @@ a.pill.golink:hover{background:#b3f69018;border-color:#b3f690;transform:translat
 .apiDone #apiAcc{font-size:26px}
 .apiDone.fin{transform:scale(1.04);transform-origin:left center}
 .apiMini{display:block;font:14px/1.4 Consolas,monospace;color:#8792a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card p.apiCheck{font-size:15px;line-height:1.4;color:#a4b0c1;margin:4px 0 0;min-height:42px}.card p.apiCheck b{font-size:17px}
