@@ -37,7 +37,7 @@ SPEAKERS = {
     6: ("Han Yuchen", range(23, 27), "轻量收尾 · 复现一次预测、总结与致谢", "引入问答并邀请对应讲者回答", "#965043"),
 }
 PAGE_SECONDS = [18, 24, 18, 28, 24, 28, 35, 35, 20, 45, 28, 21, 32, 34,
-                30, 19, 29, 27, 35, 35, 45, 40, 32, 9, 14, 7]
+                30, 19, 29, 27, 35, 35, 45, 40, 40, 9, 14, 7]
 HANDOVER = {
     6: ("Ruiyan will show how we recognise a gesture.", "接下来请 Ruiyan 展示我们怎样识别手势。"),
     10: ("Xin will show how we estimate force.", "接下来请 Xin 介绍我们怎样估计指力。"),
@@ -248,9 +248,9 @@ SLIDE_TEXT = [
     ),
     # 23
     SlideText(
-        detail="本页讲“怎样复现一次预测”，不做现场操作。按卡片从左到右：输入是哪个文件、用哪两条命令运行、返回了什么。说清两个分母：50 是全部窗口，31 是有一致已知标签、可以评分的窗口；这段短记录的 31/31 不代表总体，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 页面提前打开，留到问答时演示。",
-        english="To reproduce a prediction, take this file: five seconds of raw EMG from test participant nine, resting then making a fist. Start our Docker image and send the file to the gesture endpoint. It returns one answer per window: 50 windows, and all 31 labelled ones are correct on this short clip. Behind it, every push runs our tests, smoke-tests the image and deploys it to a test Kubernetes cluster.",
-        chinese="要复现一次预测，用这个文件：测试参与者 09 的五秒原始肌电，先静息再握拳。启动我们的 Docker 镜像，把文件发送到手势接口。它为每个窗口返回一个答案：共 50 个窗口，这段短记录中 31 个有标签的窗口全部判对。在背后，每次推送都会运行测试、对镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
+        detail="本页讲“怎样复现一次预测”：讲者点标题右侧的 Run（或按 R），不切换窗口，也不请评委操作。动画逐窗回放的是同一接口（POST /gesture/predict-file，与 Docker 镜像同一套代码和模型）对这个文件的真实返回，测试保证两者一致；所以要说 replay the real response，不要说浏览器在运行模型。说清两个分母：50 是全部窗口，31 是标签一致、可以评分的窗口；31/31 只是 5 秒短记录，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 仍提前打开，留到问答。",
+        english="This file is five seconds of raw EMG from test participant nine, resting then making a fist. Let me press Run. We replay the real response of our gesture endpoint, window by window. Each window becomes 24 features, is standardised and goes through 100 trees; below 0.75 confidence it answers unknown. All 31 labelled windows are correct. Behind it, every push runs our tests, smoke-tests the Docker image and deploys it to a test Kubernetes cluster.",
+        chinese="这个文件是测试参与者 09 的五秒原始肌电，先静息再握拳。我来点 Run。这里逐窗回放手势接口对它的真实返回。每个窗口变成 24 个特征，标准化后经过 100 棵树；置信度低于 0.75 时输出“未知”。31 个有标签的窗口全部判对。在背后，每次推送都会运行测试、对 Docker 镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
     ),
     # 24
     SlideText(
@@ -325,7 +325,7 @@ SCREEN = {
          "哪个通道带信息：只用背侧 86.9%。结论卡：瓶颈在电极而不在模型；下一步凝胶电极、皮肤处理、焊接线缆、更多志愿者。"],
     22: ["新用户准确率柱图（4 个动作、2 个电极位置），A–F 六种策略：A 他人模型不校准、B 加静息校准、C 他人 + 本人 1 轮、D 只用本人 1 轮、E 共享协方差 + 本人均值、F 本人 4 轮。先读 UCI 35 名真人：不校准 78.4% → 本人 1 轮约 90%。",
          "设备系列：S01（真实用户，黄色菱形）+ 由 S01 生成的 5 个模拟用户（只作流程检验，不是参与者）：不校准约 52%、S01 45%；校准一轮后约 90%、84%。建议：先校准再使用。"],
-    23: ["三张卡：① 输入文件 uci_p09_rest_fist.txt（测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳）；② 运行：docker build、docker run、一条 curl 请求；③ 输出 JSON：50 个窗口，预测占比 rest 0.52、fist 0.30、unknown 0.18，31 个有标签窗口全部正确，每窗约 0.1 ms。",
+    23: ["预设三张卡（① 输入文件 uci_p09_rest_fist.txt：测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳；② docker build / run / curl 命令；③ 预设 JSON），标题右侧是 ▶ Run（快捷键 R，点按钮不翻页）。点击后三张卡换成实时内容：① 真实波形边扫描边绘制，白框为当前窗口，底部标签条为静息 / 未标注 / 握拳；② 当前窗口与时间、流程四步（200 × 8 采样 → 24 特征 → 标准化 → 100 棵树）、6 类概率条与 0.75 虚线、判定和标签对错；③ 50 格窗口方阵逐格点亮（颜色 = 预测，✓ = 有标签且判对，? = 拒识为 unknown，虚线框 = 不评分），rest / fist / unknown 占比条与 31/31 计数随之增长，底部一行 JSON。前 3 窗慢放、其余快进，约 7 秒定格为 50 个窗口、rest 0.52 / fist 0.30 / unknown 0.18、31/31、0.13 ms/窗。",
          "底部流水线动画：GitHub push → GitHub Actions（172 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
     24: ["目标对照：上排两张大卡是部分完成——O3 疲劳（柱图：时长 0.526 > 肌电 0.496 > 多数类 0.215）、O6 自制设备（单人实测 85.8%；UCI 35 人 78.4% → 89.8%；5 个模拟用户只作流程检验）。下排已完成目标仅作备查，不念。"],
     25: ["教训 1：多采人比多调参有效——分类器之间只差约 0.02 macro-F1，人与人差几十个百分点；手势 F1 从 1 名训练者 0.56 升到 22 名 0.82（学习曲线）。",
@@ -352,7 +352,7 @@ ML = {
     18: ["召回率", "混淆矩阵", "混杂因素"], 19: ["传感器（特征）选择"],
     20: ["LDA", "共享协方差", "留一轮交叉验证", "偏差–方差"],
     21: ["通道消融", "模型对比", "误差来源分析"], 22: ["域偏移", "少量标注校准"],
-    23: ["模型服务", "容器化", "CI/CD", "模型校验"], 24: ["目标与证据对照"],
+    23: ["推理流程：特征 → 标准化 → 森林", "拒识阈值", "模型服务", "容器化", "CI/CD"], 24: ["目标与证据对照"],
     25: ["学习曲线", "基线选择"], 26: [],
 }
 
@@ -475,7 +475,7 @@ def build_html(scenes) -> str:
     """
     cover = f"""
     <section class="page cover"><h1>EMG-Insight · 六人演讲排练指南</h1>
-      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，讲解怎样复现一次预测并收尾。项目开发贡献见报告附录 B。</p>
+      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，点 Run 回放一次真实预测并收尾。项目开发贡献见报告附录 B。</p>
       <table><tr><th>讲者</th><th>演示页</th><th>内容</th><th>上台时间</th><th>用时</th><th>问答优先接题</th></tr>{overview}</table>
       <p><b>总时长 {mmss(elapsed)}</b>　页面讲解 {mmss(sum(PAGE_SECONDS))}，5 次交接各 5 秒。距离 13:00 还留 {LIMIT_SECONDS - elapsed} 秒。之后另有 2:00 问答。</p>
       <div class="keys"><div><b>→ / 空格</b>推进当前页的动画</div><div><b>F</b>全屏</div><div><b>C</b>按实际页码跳转</div><div><b>手动播放</b>本指南给出现场节奏</div></div>
@@ -485,18 +485,18 @@ def build_html(scenes) -> str:
     <section class="page doc"><h2>课程要求与展示证据</h2>
       <p>项目展示与 demo 共 13 分钟，问答 2 分钟。老师要求所有成员参与，本组安排六人各有发言。总评技术 50、展示 20、报告 30。</p>
       <div class="two"><div><h3>展示五项各 4 分</h3><table class="nowrap"><tr><th>评分项与判断依据</th><th>分</th><th>演示页</th></tr>{rubric}</table>
-      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页展示同一模型怎样打包、部署和复现。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
+      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页点 Run 逐窗回放接口对真实文件的返回，并展示打包、部署与 CI/CD。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
       <div><h3>六项工程要求</h3><table class="nowrap"><tr><th>要求</th><th>位置</th><th>证据</th></tr>{mlops}</table></div></div></section>
     <section class="page doc"><h2>机器学习知识覆盖评估</h2>
-      <div class="ok"><b>结论：</b>机器学习内容不缺页面，缺的是“讲出来”。完整流程（问题类型 → 按人划分 → 特征 → 模型 → 验证选型 → 留出测试 → 基线 → 误差分析 → 交付）都在幻灯片上；原讲稿常常只报数值，没有说出调了哪些超参数、指标是什么意思、为什么选这个模型。本版只改讲稿、不加页，因为全场只剩约 40 秒余量。</div>
+      <div class="ok"><b>结论：</b>机器学习内容不缺页面，缺的是“讲出来”。完整流程（问题类型 → 按人划分 → 特征 → 模型 → 验证选型 → 留出测试 → 基线 → 误差分析 → 交付）都在幻灯片上；原讲稿常常只报数值，没有说出调了哪些超参数、指标是什么意思、为什么选这个模型。本版只改讲稿、不加页，因为全场只剩约 35 秒余量。</div>
       <table><tr><th style="width:20%">知识点</th><th style="width:10%">演示页</th><th>幻灯片上怎样呈现</th><th style="width:30%">评估与本版改动</th></tr>{coverage}</table>
 </section>
     <section class="page doc"><h2>现场操作与排练</h2><div class="two"><div>
-      <h3>第 23 页的现场操作是否必要？结论：保留此页，取消请评委点 Execute</h3>
-      <ul><li><b>这一页必须保留：</b>它是课程“Serving / Deployment：FastAPI 轻量演示”和工程要求 d、e、f（打包、部署、CI/CD）在演示中唯一的出处。</li>
-      <li><b>现场操作没有新增信息：</b>“模型演示”评分项已由第 9 页（测试者 09 的交互回放）和第 19 页（设备视频）覆盖；第 23 页用的也是测试者 09，页面上的 JSON 就是这次调用的真实返回，仓库里可以复现。</li>
-      <li><b>风险集中在收尾：</b>需要退出全屏切到 Swagger、容器要提前运行、评委离电脑远时还要请人上前，另需一套备用流程；一次卡顿就会吃掉全场约 40 秒的余量。</li>
-      <li><b>改法：</b>Han Yuchen 按卡片讲解（32 秒，比原来省 8 秒）；Swagger 提前打开，只在评委问“真的能跑吗”时于问答中演示。</li></ul>
+      <h3>第 23 页：在网页内点 Run，不切 Swagger</h3>
+      <ul><li><b>为什么保留这一页：</b>它是课程“Serving / Deployment：FastAPI 轻量演示”和工程要求 d、e、f（打包、部署、CI/CD）在演示中唯一的出处。</li>
+      <li><b>为什么不切 Swagger、不请评委操作：</b>退出全屏、依赖容器运行、请人上前都会吃掉收尾时间；一次卡顿就用掉全场约 35 秒的余量。</li>
+      <li><b>现在的做法：</b>标题右侧的 Run（或按 R）把三张卡换成真实数据：逐窗回放同一接口对 uci_p09_rest_fist.txt 的真实返回，约 7 秒结束。数据由 <code>demo/web/export/present_api.py</code> 导出，<code>tests/serving/test_api.py</code> 每次都与接口重新比对。讲稿说 replay，不说 live inference。</li>
+      <li><b>排练：</b>网址加 <code>?run</code> 会在进入本页时自动运行；按“↻ Run again”可重放。Run 不翻页，讲完再按 → 进入流水线。</li></ul>
       <h3>开场前准备 · Ma Mingyang</h3><p>在项目根目录构建并启动服务，供问答时演示：</p>
       <p><code>docker build -f deploy/api/Dockerfile -t emginsight-api .</code><br><code>docker run --rm -p 8000:8000 emginsight-api</code></p>
       <p>访问 <code>http://localhost:8000/docs</code>，检查 <code>/health</code> 中 gesture 与 fatigue 均为 true；展开 <code>POST /gesture/predict-file</code>，点 Try it out，预选 <code>deploy/api/examples/uci_p09_rest_fist.txt</code>，放在演示页之后的标签页。</p></div>
@@ -508,7 +508,7 @@ def build_html(scenes) -> str:
     <section class="page doc"><h2>交接与现场提示</h2><table>
       <tr><th>时刻</th><th>交接页</th><th>谁交给谁</th><th>英文交接句</th><th>中文对照</th></tr>
       {"".join(f"<tr><td>{mmss(start_of(p + 1) - HANDOVER_SECONDS)}</td><td>第 {p} 页后</td><td>{SPEAKERS[i+1][0]} → {SPEAKERS[i+2][0]}</td><td>{en}</td><td>{zh}</td></tr>" for i, (p, (en, zh)) in enumerate(HANDOVER.items()))}</table>
-      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页讲解怎样复现一次预测（不做现场操作）；第 24–26 页简述局限、总结、致谢。四页共 {mmss(sum(PAGE_SECONDS[22:]))}。</p>
+      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页点 Run 回放一次真实预测（不切 Swagger）；第 24–26 页简述局限、总结、致谢。四页共 {mmss(sum(PAGE_SECONDS[22:]))}。</p>
       <h3>结果的三个限定</h3><p>手势的 93.6% 只针对被接受的已知窗口；疲劳的 0.496 低于时长基线 0.526；自制硬件 85.8% 来自一名真实使用者跨轮测试，另外 5 个是由其记录生成的模拟用户。提到部署时说明已在 Kubernetes 的 kind 测试集群验证。</p>
     </section>"""
     return f"<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>EMG-Insight PPT guide</title><style>{css}</style><body>{cover}{course}{''.join(pages)}</body></html>"

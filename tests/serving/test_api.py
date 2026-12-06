@@ -77,6 +77,20 @@ def test_gesture_file_upload_matches_json(client):
     assert r.status_code == 200 and r.json()["evaluation"]["accuracy"] >= 0.9 and "predictions" not in r.json()
 
 
+def test_presentation_replays_the_real_response(client):
+    """演示第 23 页回放的 JSON（demo/web/assets/present/api-demo.js）必须与接口当前的返回一致；不一致时重跑 present_api.py。"""
+    text = (ROOT / "demo" / "web" / "assets" / "present" / "api-demo.js").read_text(encoding="utf-8")
+    saved = json.loads(text[text.index("=") + 1:].rstrip().rstrip(";"))
+    with EXAMPLE.open("rb") as handle:
+        live = client.post("/gesture/predict-file?include_windows=true", files={"file": (EXAMPLE.name, handle, "text/plain")}).json()
+    for body in (saved["response"], live):
+        body.pop("ms_per_window")          # timing depends on the machine
+    assert saved["response"] == live
+    signal, _, labels = _example()
+    assert saved["rows"] == len(signal) and len(saved["truth"]) == live["windows"]
+    assert sum(t is not None for t in saved["truth"]) == live["evaluation"]["windows"]
+
+
 @pytest.mark.parametrize("payload, status", [
     ({"signal": [[0.0] * 7] * 300}, 422),                         # 通道数不对
     ({"signal": [[0.0] * 8] * 50}, 400),                          # 不足一个窗口

@@ -43,9 +43,14 @@ def browser() -> str:
     raise SystemExit("Edge or Chrome not found; set REPORT_BROWSER")
 
 
+# scene "How to reproduce a prediction": its last step is shot after Run (real API response replayed)
+RUN_AT = {(23, 2)}
+
+
 def shoot(scene: int, step: int, out: Path) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="present_"))
-    url = (WEB / "present.html").as_uri() + f"?still#{scene}.{step}"
+    run = "&run" if (scene, step) in RUN_AT else ""      # show the finished Run instead of the preset cards
+    url = (WEB / "present.html").as_uri() + f"?still{run}#{scene}.{step}"
     try:
         out.unlink(missing_ok=True)
         subprocess.run([browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",

@@ -1230,32 +1230,166 @@
     </svg>`;
   })();
   const PRE = "font:19px/1.55 Consolas,monospace;background:#141922;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:12px;white-space:pre-wrap;color:#cfd6e0";
+  // Run: replays the real response of POST /gesture/predict-file for this file (assets/present/api-demo.js,
+  // exported by export/present_api.py and checked against the live API in tests/serving/test_api.py)
+  const A = window.API_DEMO || null;
+  const API_NAMES = ["rest", "fist", "wrist flexion", "wrist extension", "radial deviation", "ulnar deviation"];
+  const API_COL = {"rest": GCOL[0], "fist": GCOL[1], "unknown": "#2b3240"};
+  const apiShare = (n, total) => (total ? n / total : 0).toFixed(2);
+  const apiJson = (n, c, scored, correct) => `"windows": ${n}, "evaluation": {"windows": ${scored}, "accuracy": ${scored ? (correct === scored ? "1.0" : (correct / scored).toFixed(2)) : "null"}}`;
+  // time → windows processed: the first three windows slowly (each step of the pipeline visible), the rest fast
+  const SLOW = 3, T_SLOW = 1.1, T_FAST = .075;
+  const apiProgress = t => t < SLOW * T_SLOW ? t / T_SLOW : SLOW + (t - SLOW * T_SLOW) / T_FAST;
+  function apiWave(cv, upto, win) {
+    const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, strip = 22, top = 6, lane = (H - strip - top - 14) / 8;
+    const n = A.labels.length, X = i => i / (n - 1) * W, end = Math.max(0, Math.min(n, Math.round(upto * n)));
+    ctx.clearRect(0, 0, W, H);
+    for (let i = 0; i < n - 1; i++) {      // label strip: faint ahead of the scan, bright behind it
+      ctx.globalAlpha = i < end ? 1 : .22;
+      ctx.fillStyle = A.labels[i] === 1 ? GCOL[0] : A.labels[i] === 2 ? GCOL[1] : "#2f3a4a";
+      ctx.fillRect(X(i), H - strip, X(i + 1) - X(i) + .6, strip);
+    }
+    ctx.globalAlpha = 1; ctx.lineWidth = 1.3;
+    A.signal_uv.forEach((ch, c) => {
+      const m = cv._max[c], mid = top + lane * c + lane / 2;
+      ctx.strokeStyle = c % 2 ? "#b3f690" : "#8fd3ff"; ctx.beginPath();
+      for (let i = 0; i < end; i++) { const y = mid - ch[i] / m * lane * .48; i ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); }
+      ctx.stroke();
+    });
+    if (win) {
+      const xa = X(win.start_sample / A.decimate), xb = X((win.start_sample + A.response.window_size) / A.decimate);
+      ctx.fillStyle = "#ffffff16"; ctx.fillRect(xa, 0, xb - xa, H);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.strokeRect(xa, 1, xb - xa, H - 2);
+    }
+  }
   register({chapter: "OPEN", steps: 2, auto: [20, 11], in: {type: "wipe"},
     notes: [
-      "To reproduce a prediction, take this file: five seconds of raw EMG from test participant 9, resting then making a fist. Start our Docker image and send the file to the gesture endpoint. You get one answer per window, and all 31 labelled windows are correct.",
+      "This file is five seconds of raw EMG from test participant 9, resting then making a fist. Press Run: the file goes through the same endpoint our Docker image serves. Each 200-sample window becomes 24 features, is standardised and passes through 100 trees. Below 0.75 confidence the answer is unknown. All 31 labelled windows are correct.",
       "Behind it, the model checksum is checked at start-up, and every push runs 172 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
-    html: `<p class="eyebrow">MLOps · one prediction, end to end</p><h1 class="title">How to <em>reproduce a prediction</em></h1>
+    html: `<p class="eyebrow">MLOps · one prediction, end to end</p>
+      <div class="apiHead"><h1 class="title">How to <em>reproduce a prediction</em></h1>
+        <button class="runBtn" id="apiRun" type="button"><span>▶ Run</span><kbd>R</kbd></button></div>
       <div class="grid" style="grid-template-columns:1fr 1.25fr 1fr;margin-top:26px;gap:22px;align-items:stretch">
-        <div class="card" data-at="0" data-morph="c0" style="--d:0s"><span class="tag mint">1 · Input file</span><h3>uci_p09_rest_fist.txt</h3>
-          <p>5 s of raw EMG · 8 channels · test participant 09, never used in training · rest → fist</p>
-          <pre style="${PRE}">time ch1 … ch8 class
+        <div class="card" data-at="0" data-morph="c0" style="--d:0s"><div class="swap">
+          <div class="preset"><span class="tag mint">1 · Input file</span><h3>uci_p09_rest_fist.txt</h3>
+            <p>5 s of raw EMG · 8 channels · test participant 09, never used in training · rest → fist</p>
+            <pre style="${PRE}">time ch1 … ch8 class
 1223 -3e-05 … -2e-05 1</pre><p class="muted" style="font-size:18px;margin-top:8px">deploy/api/examples/</p></div>
-        <div class="card" data-at="0" data-morph="c1" style="--d:.25s"><span class="tag sky">2 · Run</span><h3>Docker image + one request</h3>
-          <pre style="${PRE};font-size:17px">docker build -f deploy/api/Dockerfile -t emginsight-api .
+          <div class="live"><span class="tag mint">1 · Input · the real file</span><h3>uci_p09_rest_fist.txt</h3>
+            <canvas id="apiWave" width="900" height="470" style="width:100%;height:auto;display:block;margin-top:4px"></canvas>
+            <p style="font-size:17px;margin-top:8px;color:#a4b0c1">${A ? A.rows.toLocaleString("en-US") : ""} rows × 8 channels · label:
+              <b style="color:${GCOL[0]}">rest</b> · <b style="color:#5b6678">unlabelled</b> · <b style="color:${GCOL[1]}">fist</b></p></div></div></div>
+        <div class="card" data-at="0" data-morph="c1" style="--d:.25s"><div class="swap">
+          <div class="preset"><span class="tag sky">2 · Run</span><h3>Docker image + one request</h3>
+            <pre style="${PRE};font-size:17px">docker build -f deploy/api/Dockerfile -t emginsight-api .
 
 docker run -p 8000:8000 emginsight-api
 
 curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></div>
-        <div class="card glow" data-at="0" data-morph="c2" style="--d:.5s"><span class="tag lav">3 · Output · JSON</span><h3>One answer per window</h3>
-          <pre style="${PRE}">"windows": 50,
+          <div class="live"><span class="tag sky">2 · Run · POST /gesture/predict-file</span><h3 id="apiWin">Window — / 50</h3>
+            <div class="apiFlow" id="apiFlow"><span>200 × 8 samples</span><i>→</i><span>24 features</span><i>→</i><span>standardise</span><i>→</i><span>100 trees</span></div>
+            <div id="apiProbs">${API_NAMES.map(k => `<div class="apiP"><span>${k}</span><div class="bar"><b style="background:${GCOL[API_NAMES.indexOf(k)]}"></b><u></u></div><output>0.00</output></div>`).join("")}</div>
+            <p id="apiVerdict" style="font-size:21px;margin-top:10px;min-height:66px">&nbsp;</p></div></div></div>
+        <div class="card glow" data-at="0" data-morph="c2" style="--d:.5s"><div class="swap">
+          <div class="preset"><span class="tag lav">3 · Output · JSON</span><h3>One answer per window</h3>
+            <pre style="${PRE}">"windows": 50,
 "predicted_share": {
   "rest": 0.52, "fist": 0.30,
   "unknown": 0.18 },
 "evaluation": {
   "windows": 31, "accuracy": 1.0 }</pre>
-          <p style="font-size:20px;margin-top:10px"><b class="mint">31 / 31</b> labelled windows correct · ~0.1 ms per window</p></div>
+            <p style="font-size:20px;margin-top:10px"><b class="mint">31 / 31</b> labelled windows correct · ~0.1 ms per window</p></div>
+          <div class="live"><span class="tag lav">3 · Output · 200 OK · JSON</span><h3>One answer per window</h3>
+            <div class="apiGrid" id="apiGrid">${A ? A.response.predictions.map(() => "<i></i>").join("") : ""}</div>
+            <div class="apiLegend"><span><i style="background:${GCOL[0]}"></i>rest</span><span><i style="background:${GCOL[1]}"></i>fist</span><span><i style="background:#2b3240;border:1.5px solid #6f7b8d"></i>unknown</span><span><i class="dash"></i>not scored</span><span>✓ correct</span></div>
+            <div class="apiShare" id="apiShare"><b style="background:${GCOL[0]}"></b><b style="background:${GCOL[1]}"></b><b style="background:#4a5466"></b></div>
+            <div class="apiShareLab" id="apiShareLab">&nbsp;</div>
+            <p class="apiDone" id="apiDone"><b class="mint" id="apiAcc">0 / 0</b> labelled correct<span id="apiMs"></span></p>
+            <code class="apiMini" id="apiJson"></code></div></div></div>
       </div>
-      <div class="card pipe" data-at="1" style="margin-top:20px;padding:14px 24px 8px"><span class="tag">Behind every prediction · runs on each push</span>${PIPE}</div>`});
+      <div class="card pipe" data-at="1" style="margin-top:20px;padding:14px 24px 8px"><span class="tag">Behind every prediction · runs on each push</span>${PIPE}</div>`,
+    setup(el) {
+      if (!A) { $("#apiRun", el).style.display = "none"; return; }
+      const cv = $("#apiWave", el);
+      cv._max = A.signal_uv.map(ch => Math.max(1e-9, ...ch.map(Math.abs)));
+      $$("#apiGrid i", el).forEach((cell, j) => cell.classList.toggle("sc", A.truth[j] != null));   // dashed = not scored
+    },
+    enter(el) {
+      const btn = $("#apiRun", el), cv = $("#apiWave", el), P = A ? A.response.predictions : [];
+      const rows = $$(".apiP", el), chips = $$("#apiFlow span", el), cells = $$("#apiGrid i", el), shares = $$("#apiShare b", el);
+      let stopLoop = null;
+      const reset = () => {
+        stopLoop && stopLoop(); stopLoop = null;
+        el.classList.remove("ran"); btn.disabled = false; btn.firstElementChild.textContent = "▶ Run";
+        $("#apiDone", el).classList.remove("fin"); $("#apiMs", el).textContent = "";
+      };
+      const show = (f, done) => {             // f = windows processed so far (fractional)
+        const i = Math.min(P.length - 1, Math.floor(f)), n = done ? P.length : i + 1, w = P[i];
+        const c = {rest: 0, fist: 0, unknown: 0};
+        let scored = 0, correct = 0;
+        const ok = [];
+        for (let j = 0; j < n; j++) {
+          c[P[j].name] = (c[P[j].name] || 0) + 1;
+          if (A.truth[j] != null) {
+            const probs = API_NAMES.map(k => P[j].probabilities[k]);
+            ok[j] = probs.indexOf(Math.max(...probs)) + 1 === A.truth[j];
+            scored++; correct += ok[j];
+          }
+        }
+        apiWave(cv, done ? 1 : (w.start_sample + A.response.window_size) / A.rows, done ? null : w);
+        const mid = (w.time_ms - A.t0_ms) / 1000;
+        $("#apiWin", el).textContent = `Window ${i + 1} / ${P.length} · ${Math.max(0, mid - .1).toFixed(1)}–${(mid + .1).toFixed(1)} s`;
+        const phase = f < SLOW ? f - Math.floor(f) : 1;      // slow windows light the pipeline step by step
+        chips.forEach((s, k) => s.classList.toggle("hit", done ? false : f < SLOW ? phase >= k * .22 : true));
+        const top = Math.max(...API_NAMES.map(k => w.probabilities[k]));
+        rows.forEach((r, k) => {
+          const v = w.probabilities[API_NAMES[k]];
+          r.querySelector("b").style.width = (v * 100).toFixed(1) + "%";
+          r.querySelector("output").textContent = v.toFixed(2);
+          r.classList.toggle("top", v === top && v > 0);
+        });
+        const t = A.truth[i], lab = t ? API_NAMES[t - 1] : null;
+        const raw = API_NAMES[API_NAMES.map(k => w.probabilities[k]).indexOf(top)];   // scored on the top class, as in the API
+        $("#apiVerdict", el).innerHTML = `→ <b style="color:${w.name === "unknown" ? "#a4b0c1" : API_COL[w.name] || "#fff"}">${w.name}</b> · confidence ${w.confidence.toFixed(2)} ${w.confidence >= A.response.reject_threshold ? "≥" : "<"} 0.75` +
+          `<br><span style="color:#a4b0c1;font-size:18px">label: ${lab ? `${lab} ${raw === lab ? "✓" : "✗"}${w.name === "unknown" ? ` (top class: ${raw})` : ""}` : "mixed / unlabelled · not scored"}</span>`;
+        // output card: each processed window drops into its cell, the shares and the score grow with it
+        cells.forEach((cell, j) => {
+          const on = j < n;
+          cell.classList.toggle("on", on); cell.classList.toggle("cur", on && !done && j === i);
+          cell.classList.toggle("ok", on && ok[j] === true);
+          cell.classList.toggle("unk", on && P[j].name === "unknown");
+          cell.style.background = on ? (API_COL[P[j].name] || "#fff") : "";
+        });
+        ["rest", "fist", "unknown"].forEach((k, j) => { shares[j].style.width = (c[k] / n * 100).toFixed(1) + "%"; });
+        $("#apiShareLab", el).innerHTML = ["rest", "fist", "unknown"].map(k => `<span>${k} <b>${Math.round(c[k] / n * 100)}%</b></span>`).join("");
+        $("#apiAcc", el).textContent = `${correct} / ${scored}`;
+        $("#apiJson", el).textContent = apiJson(n, c, scored, correct);
+        if (done) {
+          $("#apiMs", el).textContent = ` · ${A.response.ms_per_window.toFixed(2)} ms / window`;
+          $("#apiDone", el).classList.add("fin");
+        }
+      };
+      const run = () => {
+        if (!A || btn.disabled) return;
+        reset(); el.classList.add("ran"); btn.disabled = true;
+        show(0, false);
+        if (h.STILL) { show(P.length, true); btn.disabled = false; btn.firstElementChild.textContent = "↻ Run again"; return; }
+        const t0 = performance.now() + 600;           // let the cards swap first
+        stopLoop = loop(now => {
+          const f = apiProgress(Math.max(0, now - t0) / 1000);
+          if (f >= P.length) {
+            show(P.length, true); stopLoop(); stopLoop = null;
+            btn.disabled = false; btn.firstElementChild.textContent = "↻ Run again";
+          } else show(f, false);
+        });
+      };
+      const onKey = e => { if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey && !e.altKey) run(); };
+      reset();
+      btn.onclick = e => { e.stopPropagation(); run(); };
+      addEventListener("keydown", onKey);
+      if (/[?&]run\b/.test(location.search)) setTimeout(run, 0);     // ?run starts it on entry (screenshots, rehearsal)
+      return () => { stopLoop && stopLoop(); removeEventListener("keydown", onKey); btn.onclick = null; };
+    }});
 
   // ============================================================== 14 · Objectives
   const OBJ = [["O1", "Recognise 6 gestures on unseen people", "macro-F1 0.773 vs 0.049 majority", "done"],

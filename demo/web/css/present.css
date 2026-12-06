@@ -440,3 +440,49 @@ canvas.hand{width:150px;height:175px;display:block}
 /* clickable pills on the last slide */
 a.pill.golink{text-decoration:none;color:inherit;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
 a.pill.golink:hover{background:#b3f69018;border-color:#b3f690;transform:translateY(-2px)}
+
+/* scene "reproduce a prediction": Run button; each card swaps its preset layer for a live layer */
+.apiHead{display:flex;align-items:flex-end;justify-content:space-between;gap:40px}
+.apiHead h1.title{margin-bottom:0}
+.runBtn{display:inline-flex;align-items:center;gap:16px;padding:20px 38px;margin-bottom:8px;border-radius:999px;border:2px solid var(--mint);
+  background:#b3f69014;color:var(--mint);font:700 32px/1 "Segoe UI",sans-serif;cursor:pointer;white-space:nowrap;
+  box-shadow:0 0 0 0 #b3f69055;animation:runHint 2.4s var(--ease) infinite;transition:background .3s,transform .2s,opacity .3s}
+.runBtn:hover{background:#b3f69030;transform:translateY(-2px)}
+.runBtn:disabled{opacity:.45;cursor:default;transform:none;animation:none}
+.runBtn kbd{font:15px Consolas,monospace;border:1px solid #b3f69066;border-radius:6px;padding:4px 8px;color:#b3f690bb}
+.ran .runBtn{animation:none}
+@keyframes runHint{0%{box-shadow:0 0 0 0 #b3f69055}70%{box-shadow:0 0 0 18px #b3f69000}100%{box-shadow:0 0 0 0 #b3f69000}}
+.swap{display:grid;height:100%}.swap>*{grid-area:1/1;transition:opacity .6s var(--ease),transform .7s var(--ease)}
+.swap>.live{opacity:0;transform:translateY(28px);pointer-events:none}
+.ran .swap>.preset{opacity:0;transform:translateY(-28px)}
+.ran .swap>.live{opacity:1;transform:none;pointer-events:auto;transition-delay:.2s}
+.apiFlow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 14px;font:17px Consolas,monospace}
+.apiFlow span{padding:7px 12px;border-radius:10px;border:1px solid var(--line);color:#a4b0c1;transition:all .18s}
+.apiFlow span.hit{border-color:var(--sky);color:#10131b;background:var(--sky);box-shadow:0 0 18px #8fd3ff66}
+.apiFlow i{color:#6f7b8d;font-style:normal}
+.apiP{display:grid;grid-template-columns:190px 1fr 58px;align-items:center;gap:12px;font-size:18px;margin:5px 0;color:#c3cbd7}
+.apiP .bar{position:relative;height:18px;border-radius:9px;background:#141922;border:1px solid var(--line)}
+.apiP .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:9px;width:0;transition:width .15s linear}
+.apiP .bar u{position:absolute;left:75%;top:-6px;bottom:-6px;border-left:2px dashed #ffcf7a99}
+.apiP output{font:17px Consolas,monospace;text-align:right}
+.apiP.top{color:#fff}.apiP.top output{color:var(--mint)}
+.still .runBtn{animation:none}
+.apiGrid{display:grid;grid-template-columns:repeat(10,30px);gap:6px;margin:2px 0 10px}
+.apiGrid i{aspect-ratio:1;border-radius:7px;border:1.5px dashed #3a4456;background:#141922;display:grid;place-items:center;
+  font:700 15px/1 "Segoe UI",sans-serif;color:#10131b;transform:scale(.82);opacity:.7;transition:transform .3s var(--ease),opacity .2s,box-shadow .2s}
+.apiGrid i.sc{border-style:solid}
+.apiGrid i.on{transform:scale(1);opacity:1;border-color:transparent}
+.apiGrid i.ok::after{content:"✓"}
+.apiGrid i.unk{border:1.5px solid #6f7b8d!important;color:#c3cbd7}.apiGrid i.unk:not(.ok)::after{content:"?"}
+.apiGrid i.cur{transform:scale(1.14);box-shadow:0 0 0 3px #fff,0 0 20px #ffffffaa;z-index:1}
+.apiLegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:#a4b0c1;margin-bottom:10px}
+.apiLegend span{display:inline-flex;align-items:center;gap:6px}
+.apiLegend i{width:14px;height:14px;border-radius:4px;display:inline-block}.apiLegend i.dash{border:1.5px dashed #6f7b8d}
+.apiShare{display:flex;height:22px;border-radius:11px;overflow:hidden;background:#141922;border:1px solid var(--line)}
+.apiShare b{height:100%;width:0;transition:width .2s linear}
+.apiShareLab{display:flex;justify-content:space-between;font:16px Consolas,monospace;color:#a4b0c1;margin:5px 2px 4px}
+.apiShareLab b{color:#e6ebf2}
+.apiDone{font-size:20px;margin:0 0 4px;white-space:nowrap;transition:transform .5s var(--ease)}
+.apiDone #apiAcc{font-size:26px}
+.apiDone.fin{transform:scale(1.04);transform-origin:left center}
+.apiMini{display:block;font:14px/1.4 Consolas,monospace;color:#8792a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
