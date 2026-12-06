@@ -103,13 +103,6 @@ class Recorder:
             self.last_index = i - 1
         self._events.writerow([i, self._t(i), name])
 
-    def now_index(self) -> int:
-        return self._now_index()
-
-    def update_meta(self, values: dict) -> None:
-        self.meta.update(values)
-        self._write_meta()
-
     # ------------------------------------------------------------------ end
     def close(self, extra: dict | None = None) -> Path:
         self.meta.update(

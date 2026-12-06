@@ -7,7 +7,7 @@
   const FIG = "assets/project/";
   // presentation: steps per scene, so a slide link opens its final, complete state
   const STEPS = [1, 3, 2, 2, 2, 3, 3, 3, 1, 3, 2, 2, 3, 2, 3, 2, 2, 2, 2, 3, 3, 2, 2, 1, 3, 1];
-  const ZH = {"Project": "项目", "Data & method": "数据与方法", "Gesture": "手势", "Force": "指力", "Fatigue": "疲劳", "Device": "自制设备", "MLOps": "部署运维", "Limits": "局限与结论"};
+  const ZH = window.I18N && I18N.lang === "en" ? {} : {"Project": "项目", "Data & method": "数据与方法", "Gesture": "手势", "Force": "指力", "Fatigue": "疲劳", "Device": "自制设备", "MLOps": "部署运维", "Limits": "局限与结论"};
   const $ = s => document.querySelector(s);
   const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
   const hay = t => [t.title, t.zh, t.lede, t.group, ZH[t.group], ...(t.points || []), ...(t.table ? t.table.rows.flat() : [])].join(" ").replace(/<[^>]+>/g, "").toLowerCase();
@@ -19,13 +19,13 @@
     ["Force", "f-test", "73.2", "RMSE on 9 held-out people · 9 / 9 improved", "training mean 83.5"],
     ["Fatigue", "e-test", "0.496", "macro-F1 · 13 people, 4-fold CV", "elapsed time 0.526 — the clock wins"],
     ["Device", "d-s01", "85.8%", "one real user · 4 gestures · dry electrodes", "new person: 78.4% → 89.8% with 12 s"],
-    ["MLOps", "m-cicd", "172", "tests on every push → Docker → Kubernetes", "FastAPI · 5 images · model cards"],
+    ["MLOps", "m-cicd", "176", "tests on every push → Docker → Kubernetes", "FastAPI · 5 images · model cards"],
     ["Data & method", "protocol", "36 · 44 · 13", "people in the three public datasets", "split by person · seed 42"]];
 
   // ---------------------------------------------------------------- rail + list
   $("#groups").innerHTML = `<button data-g="" aria-pressed="true">全部 <small>${T.length}</small></button>` +
-    GROUPS.map(g => `<button data-g="${g}" style="--c:${GC[g]}">${ZH[g]} <span>${g}</span> <small>${T.filter(t => t.group === g).length}</small></button>`).join("");
-  $("#list").innerHTML = `<a href="#" data-id="" class="home">◎ 总览 · At a glance</a>` + GROUPS.map(g => `<p class="lg" data-lg="${g}" style="color:${GC[g]}">${ZH[g]} · ${g}</p>` +
+    GROUPS.map(g => `<button data-g="${g}" style="--c:${GC[g]}">${ZH[g] ? ZH[g] + " " : ""}<span>${g}</span> <small>${T.filter(t => t.group === g).length}</small></button>`).join("");
+  $("#list").innerHTML = `<a href="#" data-id="" class="home">◎ 总览 · At a glance</a>` + GROUPS.map(g => `<p class="lg" data-lg="${g}" style="color:${GC[g]}">${ZH[g] ? ZH[g] + " · " : ""}${g}</p>` +
     T.filter(t => t.group === g).map(t => `<a href="#${t.id}" data-id="${t.id}" data-group="${g}"><i style="background:${GC[g]}"></i>${t.title}</a>`).join("")).join("");
 
   function filter() {
@@ -49,9 +49,9 @@
   function overview() {
     $("#topic").innerHTML = `<p class="eyebrow">AT A GLANCE · 总览</p><h2>Can muscle signals reveal what a new user is doing?</h2>
       <p class="lede">Gestures, finger force and fatigue on people the model has never seen, plus a two-channel device we built. Pick a number to open the evidence.</p>
-      <div class="glance">${GLANCE.map(([g, id, big, what, base]) => `<a href="#${id}" style="--c:${GC[g]}"><small>${ZH[g]} · ${g}</small><b>${big}</b><span>${what}</span><em>${base}</em></a>`).join("")}</div>
+      <div class="glance">${GLANCE.map(([g, id, big, what, base]) => `<a href="#${id}" style="--c:${GC[g]}"><small>${ZH[g] ? ZH[g] + " · " : ""}${g}</small><b>${big}</b><span>${what}</span><em>${base}</em></a>`).join("")}</div>
       <h3 class="sub">All topics · 全部主题</h3>
-      <div class="tiles">${GROUPS.map(g => `<section><h4 style="color:${GC[g]}">${ZH[g]} · ${g}</h4>${T.filter(t => t.group === g).map(t => `<a href="#${t.id}">${t.title}</a>`).join("")}</section>`).join("")}</div>`;
+      <div class="tiles">${GROUPS.map(g => `<section><h4 style="color:${GC[g]}">${ZH[g] ? ZH[g] + " · " : ""}${g}</h4>${T.filter(t => t.group === g).map(t => `<a href="#${t.id}">${t.title}</a>`).join("")}</section>`).join("")}</div>`;
     mark("");
   }
 

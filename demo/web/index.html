@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EMGInsight · 手势信号实验台</title><link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/development.css"><link rel="stylesheet" href="css/lab.css"><link rel="stylesheet" href="css/training.css">
-<header class="labHeader" data-lab="gesture"></header><script src="js/lab.js"></script>
+<script src="js/i18n.js"></script><header class="labHeader" data-lab="gesture"></header><script src="js/lab.js"></script>
 <main><div class="intro"><div><p class="eyebrow">UCI GESTURES</p><h1>手势信号<span>实验台</span></h1></div><div class="modeControls"><nav class="modes labViews" aria-label="实验视图"><a id="replayMode" href="#replay">观察案例</a><a id="simMode" href="#simulation">模拟</a><a id="gestureTrain" href="#training">训练过程</a><a id="gestureDev" href="#development">开发过程</a></nav><label id="casePicker">观察案例 <select id="case"></select></label></div></div>
 <div id="gestureReplay"><div id="missing" hidden>请先在项目根目录运行 <code>.venv\Scripts\python.exe demo/web/export/prepare.py</code>，然后刷新。</div>
 <div id="simMissing" hidden>请运行 <code>.venv\Scripts\python.exe demo/web/export/prepare.py</code> 导出模拟所需的模型，然后刷新。</div>
