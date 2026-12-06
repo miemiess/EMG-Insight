@@ -35,7 +35,7 @@
     $("fullCase").onchange=e=>{stop();id=e.target.value;index=0;replay();$("fullCase").focus();};
     function update(){const r=rows[index];$("fullSeek").value=index;$("fullValue").textContent=labels[r.four];$("fullClock").textContent=r.seconds.toFixed(1)+" s";
       $("fullCursor").setAttribute("x1",x(r.seconds));$("fullCursor").setAttribute("x2",x(r.seconds));
-      $("fullDetail").innerHTML=table(["对照","当前窗"],[["参与者评分",labels[r.label]],["四路 + 运动时长",labels[r.four_time]],["主动力肌模型",labels[r.agonist]],["仅用运动时长",labels[r.elapsed]]]);}
+      $("fullDetail").innerHTML=table(["对照项","当前窗"],[["参与者评分",labels[r.label]],["四路 + 运动时长",labels[r.four_time]],["主动力肌模型",labels[r.agonist]],["仅用运动时长",labels[r.elapsed]]]);}
     $("fullSeek").oninput=e=>{stop();index=+e.target.value;update();};
     $("fullPlay").onclick=()=>{if(timer)return stop();if(index===last)index=0;update();$("fullPlay").textContent="Ⅱ 暂停";timer=setInterval(()=>{index=Math.min(index+1,last);update();if(index===last)stop();},500);};
     update();
