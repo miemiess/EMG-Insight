@@ -110,7 +110,7 @@ P1 的针脚顺序见手册图 2.1.2.1“引出 IO 口”；上面用到的 GPIO
 
 ## 开发环境
 
-电脑上通过 EIM 安装了两个 ESP-IDF 版本，**本项目使用 v6.1**，与 VS Code ESP-IDF 插件的选择一致（[.vscode/settings.json](.vscode/settings.json)）。
+电脑上通过 EIM 安装了两个 ESP-IDF 版本，**本项目使用 v6.1**，与 VS Code ESP-IDF 插件的选择一致（本地 `.vscode/settings.json`，不进 Git）。
 
 | 项目 | 路径 |
 | --- | --- |
