@@ -59,6 +59,17 @@ def test_health_models_and_docs(client):
     assert client.get("/", follow_redirects=False).status_code in (302, 307)
 
 
+def test_demo_page_and_cors(client):
+    """/demo 是课程要求的轻量演示：页面调用本服务；项目网站与本地文件可跨源调用，其他来源不行。"""
+    page = client.get("/demo")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "Recognise gestures" in page.text and "/gesture/predict-file" in page.text
+    assert client.get("/demo/example.txt").content == EXAMPLE.read_bytes()
+    for origin, allowed in [("https://miemiess.github.io", True), ("null", True), ("https://example.com", False)]:
+        r = client.options("/gesture/predict-file", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert (r.headers.get("access-control-allow-origin") == origin) is allowed, (origin, dict(r.headers))
+
+
 def test_gesture_json_on_unseen_participant(client):
     signal, time_ms, labels = _example()
     r = client.post("/gesture/predict", json={"signal": signal.tolist(), "time_ms": time_ms, "labels": labels})

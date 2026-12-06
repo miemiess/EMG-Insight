@@ -2,12 +2,15 @@
 
 本地运行（项目根目录，需 pip install -e .[api]）：
     uvicorn emginsight.serving.app:app --port 8000
-然后打开 http://localhost:8000/docs 交互试用。容器与 Kubernetes 部署见 deploy/api/README.md。
+然后打开 http://localhost:8000/demo（演示页：上传文件、看逐窗结果与监控）或 /docs（Swagger）。
+容器与 Kubernetes 部署见 deploy/api/README.md。
 
 模型路径由环境变量指定，未设置时依次查找 deploy/api/models/ 与 results/runs/：
     EMG_GESTURE_MODEL / EMG_GESTURE_CARD     手势模型文件与模型卡（含 SHA-256）
     EMG_FATIGUE_MODEL / EMG_FATIGUE_CARD     疲劳模型文件与模型卡
 启动时核对 SHA-256 与 scikit-learn 版本；某个模型缺失或不匹配时，其余接口照常可用，该任务返回 503。
+演示页与示例文件：EMG_DEMO_PAGE（默认 demo/web/model.html）、EMG_EXAMPLE_FILE（默认 deploy/api/examples/ 下的 UCI 示例）。
+EMG_CORS_ORIGINS：允许跨源调用的来源，逗号分隔；默认是项目网站与本地文件（null），供静态演示页连接本机服务。
 """
 
 from contextlib import asynccontextmanager
@@ -23,7 +26,8 @@ import joblib
 import numpy as np
 import sklearn
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from emginsight.common.artifacts import file_sha256
@@ -35,6 +39,8 @@ CHANNELS = 8
 MAX_SAMPLES = 600_000            # 约 10 分钟的 1 kHz 八路信号
 MAX_UPLOAD_MB = float(os.environ.get("EMG_MAX_UPLOAD_MB", "60"))
 FATIGUE_NAMES = {0: "not tired", 1: "transition", 2: "tired"}
+# 只读推理接口、不带凭据：项目网站与本地打开的演示页（来源为 null）可以调用本机上运行的服务
+CORS_ORIGINS = os.environ.get("EMG_CORS_ORIGINS", "https://miemiess.github.io,null")
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -201,12 +207,31 @@ def create_app(**paths):
                               "from surface EMG. Models are loaded once, checked against their SHA-256 model cards, "
                               "and served with input validation and simple monitoring counters.")
 
+    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in CORS_ORIGINS.split(",") if o.strip()],
+                       allow_methods=["GET", "POST"], allow_headers=["*"])
+    demo_page = _locate("EMG_DEMO_PAGE", "demo/web/model.html")
+    example_file = _locate("EMG_EXAMPLE_FILE", "deploy/api/examples/uci_p09_rest_fist.txt")
+
     def registry():
         return app.state.registry
 
     @app.get("/", include_in_schema=False)
     def root():
         return RedirectResponse("/docs")
+
+    @app.get("/demo", include_in_schema=False)
+    def demo():
+        """演示页：在浏览器里上传文件调用本服务，显示逐窗结果、/models 与 /metrics。"""
+        if not demo_page or not Path(demo_page).is_file():
+            raise HTTPException(404, "demo page not packaged (EMG_DEMO_PAGE)")
+        return FileResponse(demo_page, media_type="text/html")
+
+    @app.get("/demo/example.txt", include_in_schema=False)
+    def demo_example():
+        """演示页的示例：UCI 测试者 09，先静息后握拳，未参与训练。"""
+        if not example_file or not Path(example_file).is_file():
+            raise HTTPException(404, "example file not packaged (EMG_EXAMPLE_FILE)")
+        return FileResponse(example_file, media_type="text/plain", filename="uci_p09_rest_fist.txt")
 
     @app.get("/health", summary="Liveness/readiness: which models are loaded")
     def health():

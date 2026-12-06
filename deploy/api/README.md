@@ -6,6 +6,7 @@ Wraps the trained gesture-recognition and self-reported-fatigue models as an HTT
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /demo` | Demo page: upload a recording (or use the example), see the request, one answer per window, `/metrics` and the model card |
 | `GET /docs` | Swagger page for interactive use, including file upload |
 | `GET /health` | Whether both models are loaded; used by the container health check and Kubernetes probes |
 | `GET /models` | Model-card summary: SHA-256, classes, features, rejection threshold, number of training people and test metrics |
@@ -30,7 +31,7 @@ Copy-Item results/fatigue/full_dataset/model_card.json deploy/api/models/fatigue
 
 ```powershell
 pip install -e ".[api]"
-uvicorn emginsight.serving.app:app --port 8000     # open http://localhost:8000/docs
+uvicorn emginsight.serving.app:app --port 8000     # open http://localhost:8000/demo or /docs
 ```
 
 Or with Docker (from the repository root):
@@ -40,6 +41,8 @@ docker build -f deploy/api/Dockerfile -t emginsight-api .
 docker run --rm -p 8000:8000 emginsight-api
 python deploy/api/smoke_test.py http://localhost:8000
 ```
+
+The demo page [`demo/web/model.html`](../../demo/web/model.html) is packaged into the image and served at `/demo`. The same page is published on the project web site as `model.html`: there it connects to a running service on request (the API allows cross-origin calls from the project site and from local files, `EMG_CORS_ORIGINS`), and without one it runs the exported forest of the same model file in the browser and labels the result as such.
 
 [`examples/uci_p09_rest_fist.txt`](examples/uci_p09_rest_fist.txt) is an excerpt of test user 09 from the public UCI dataset (about 5 s, rest → fist, labelled). This user never took part in training or selection. The smoke test sends it to the gesture endpoint and requires at least 0.9 accuracy on the labelled windows (currently 31/31). The fatigue endpoint is checked with a synthetic four-muscle CSV, which only tests the pipeline.
 

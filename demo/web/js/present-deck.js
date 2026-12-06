@@ -1215,7 +1215,7 @@
       `<polygon points="${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `${(31 * Math.cos(a)).toFixed(1)},${(31 * Math.sin(a)).toFixed(1)}`; }).join(" ")}" fill="#4f7fd9" stroke="#8fb3ff" stroke-width="2" stroke-linejoin="round"/><g class="spin">${Array.from({length: 7}, (_, k) => { const a = -Math.PI / 2 + k * 2 * Math.PI / 7; return `<line x1="0" y1="0" x2="${(19 * Math.cos(a)).toFixed(1)}" y2="${(19 * Math.sin(a)).toFixed(1)}" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`; }).join("")}<circle r="12" fill="none" stroke="#fff" stroke-width="3.5"/><circle r="4" fill="#fff"/></g>`,
       // monitoring: live trace
       `<rect x="-32" y="-26" width="64" height="52" rx="9" fill="none" stroke="#ffcf7a" stroke-width="4"/><polyline class="trace" points="-24,4 -12,4 -6,-12 2,16 8,-4 13,4 24,4" fill="none" stroke="#ffcf7a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`];
-    const names = [["GitHub", "push to main"], ["GitHub Actions", "175 tests"], ["Docker", "build · SHA-256 check · smoke test"], ["Kubernetes", "test cluster · 2 replicas"], ["Monitoring", "/health · /metrics"]];
+    const names = [["GitHub", "push to main"], ["GitHub Actions", "176 tests"], ["Docker", "build · SHA-256 check · smoke test"], ["Kubernetes", "test cluster · 2 replicas"], ["Monitoring", "/health · /metrics"]];
     const line = `M${X(0)},${Y}H${X(4)}`;
     return `<svg viewBox="0 0 1740 172" style="width:100%;height:auto;display:block">
       <path d="${line}" stroke="#2f3a4a" stroke-width="4" fill="none"/><path d="${line}" class="flow" stroke="#b3f690" stroke-width="4" fill="none" stroke-dasharray="8 16" opacity=".55"/>
@@ -1286,7 +1286,7 @@
   register({chapter: "OPEN", steps: 2, auto: [20, 11], in: {type: "wipe"},
     notes: [
       "This file is five seconds of raw EMG from test participant 9, resting then making a fist. Press Run: this browser now runs our trained forest on it, the same model file our API serves. Each 200-sample window becomes 24 features, is standardised and passes through 100 trees. Below 0.75 confidence the answer is unknown. All 31 labelled windows are correct, and every window matches the API's answer.",
-      "Behind it, the model checksum is checked at start-up, and every push runs 175 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
+      "Behind it, the model checksum is checked at start-up, and every push runs 176 tests, smoke-tests the image and deploys it to a test Kubernetes cluster."],
     html: `<p class="eyebrow">MLOps · one prediction, end to end</p>
       <div class="apiHead"><h1 class="title">How to <em>reproduce a prediction</em></h1>
         <button class="runBtn" id="apiRun" type="button"><span>▶ Run</span><kbd>R</kbd></button></div>
@@ -1425,7 +1425,7 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
     ["O2", "Estimate finger force on unseen people", "beats the mean baseline for 9 / 9 people; 3-level and two-day change also beat baselines", "done"],
     ["O3", "Predict self-rated fatigue", "beats majority class (0.496 vs 0.215) but not elapsed time (0.526)", "partial"],
     ["O4", "Measure the effect of channels and training size", "4 of 8 channels keep most signal; 1 → 4 training people lift gesture F1 0.56 → 0.79", "done"],
-    ["O5", "Deliver an open, reproducible pipeline", "175 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
+    ["O5", "Deliver an open, reproducible pipeline", "176 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "done"],
     ["O6", "Validate on our own two-channel device", "85.8% for one real user; cross-person evidence from UCI (35 people) and 5 simulated users", "partial"]];
   register({chapter: "WRAP-UP", steps: 1, auto: [9], in: {type: "morph"},
     notes: [
@@ -1493,8 +1493,8 @@ curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file</pre></d
         <div class="grid" style="grid-template-columns:repeat(2,auto);justify-content:start;gap:16px;margin-top:30px;--d:.3s" data-at="0">
           <a class="pill golink" href="https://github.com/miemiess/EMG-Insight" target="_blank" rel="noopener">Code <b>github.com/miemiess/EMG-Insight</b> ↗</a>
           <a class="pill golink" href="project.html" target="_blank" rel="noopener">Web lab <b>miemiess.github.io/EMG-Insight</b> ↗</a>
-          <a class="pill golink" href="https://github.com/miemiess/EMG-Insight/actions/workflows/ci-cd.yml" target="_blank" rel="noopener">CI/CD workflow <b>175 tests · Docker · Kubernetes</b> ↗</a>
-          <a class="pill golink" href="index.html#simulation" target="_blank" rel="noopener">Run the model <b>live in the browser</b> ↗</a>
+          <a class="pill golink" href="https://github.com/miemiess/EMG-Insight/actions/workflows/ci-cd.yml" target="_blank" rel="noopener">CI/CD workflow <b>176 tests · Docker · Kubernetes</b> ↗</a>
+          <a class="pill golink" href="model.html" target="_blank" rel="noopener">Model demo <b>FastAPI · upload a recording</b> ↗</a>
         </div>
       </div>`,
     enter(el) {

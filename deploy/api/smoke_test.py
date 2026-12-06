@@ -1,7 +1,7 @@
 """部署后的冒烟测试，只用 Python 标准库：python deploy/api/smoke_test.py http://localhost:8000
 
 检查 /health 两个模型都已加载；用 UCI 测试者 09 的示例（静息 → 握拳）调用手势接口并核对准确率；
-用合成的四路同侧 CSV 调用疲劳接口，只检查流程与返回结构（合成信号没有真实疲劳含义）。
+用合成的四路同侧 CSV 调用疲劳接口，只检查流程与返回结构（合成信号没有真实疲劳含义）；检查 /demo 演示页随镜像发布。
 """
 import io
 import json
@@ -71,6 +71,12 @@ def main():
     fatigue = call("/fatigue/predict-file?include_windows=false", body, headers)
     print("fatigue", {k: fatigue[k] for k in ("windows", "predicted_share", "final_level", "ms_per_window")})
     assert fatigue["windows"] > 5 and abs(sum(fatigue["predicted_share"].values()) - 1) < 1e-6
+
+    with urllib.request.urlopen(BASE + "/demo", timeout=30) as response:        # 演示页随镜像发布
+        page = response.read().decode("utf-8")
+    assert "Recognise gestures" in page and "/gesture/predict-file" in page, "demo page"
+    with urllib.request.urlopen(BASE + "/demo/example.txt", timeout=30) as response:
+        assert response.read() == EXAMPLE.read_bytes(), "demo example file"
 
     metrics = call("/metrics")
     assert metrics["gesture"]["requests"] >= 1 and metrics["fatigue"]["requests"] >= 1, metrics   # 计数按进程统计

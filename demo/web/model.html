@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMGInsight · Gesture model live demo</title>
+<!--
+  Model demo for the serving / deployment requirement: how the trained gesture model is consumed.
+  · Served by the FastAPI service at /demo (docker run -p 8000:8000 emginsight-api → http://localhost:8000/demo):
+    requests go to the real endpoint POST /gesture/predict-file; /health, /models and /metrics are shown live.
+  · Opened as a static page (GitHub Pages or a local file): connects to a FastAPI server on request; without one,
+    the same model file (exported forest, data/simulator-data.js) runs in this browser and returns the same JSON.
+  URL options: ?api=http://host:port (connect), ?backend=browser|server, ?run=example (load the example and run).
+-->
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#171c26;--panel2:#1d2330;--line:#2f3746;--muted:#a4b0c1;--dim:#7d889a;--ink:#eef1f5;
+  --mint:#b3f690;--sky:#8fd3ff;--rose:#ff8f9b;--sun:#ffcf7a;--lav:#d5c8fc;--mono:"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(1200px 600px at 85% -10%,#1d3326 0,transparent 60%),var(--bg);color:var(--ink);
+  font:15px/1.55 "Segoe UI",system-ui,sans-serif}
+a{color:var(--sky)}
+header.top{display:flex;align-items:center;gap:18px;padding:16px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#10131bee;backdrop-filter:blur(6px);z-index:5}
+.brand{font-weight:700;font-size:18px;color:var(--ink);text-decoration:none}.brand b{color:var(--mint)}
+.crumb{color:var(--muted);font-size:14px}
+header nav{margin-left:auto;display:flex;gap:16px;font-size:14px}header nav a{color:var(--muted);text-decoration:none}header nav a:hover{color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:28px 32px 60px}
+.eyebrow{font:600 12px var(--mono);letter-spacing:.18em;color:var(--mint);margin:0 0 8px}
+h1{font-size:40px;line-height:1.1;margin:0 0 10px;letter-spacing:-.01em}h1 em{font-style:normal;color:var(--mint)}
+.lede{color:var(--muted);max-width:880px;margin:0 0 22px;font-size:16px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:18px}
+.tag{display:inline-block;font:600 11.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+h2{font-size:21px;margin:4px 0 12px}
+.two{display:grid;grid-template-columns:1.05fr 1fr;gap:18px}.two>.card{margin-bottom:0}.two{margin-bottom:18px}
+@media (max-width:980px){.two{grid-template-columns:1fr}}
+.status{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;grid-row:span 2}
+.seg button{background:transparent;color:var(--muted);border:0;padding:10px 16px;font:600 14px inherit;font-family:inherit;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:#b3f6901c;color:var(--mint)}.seg button:disabled{opacity:.4;cursor:not-allowed}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dim)}
+.dot.ok{background:var(--mint);box-shadow:0 0 10px var(--mint)}.dot.warn{background:var(--sun)}
+#statusText{margin:0}#modelLine{margin:0;color:var(--muted);font:13px var(--mono)}
+.connect{display:flex;gap:8px;margin-top:10px;grid-column:2}.connect[hidden]{display:none}
+input[type=url]{background:#0d1017;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 10px;font:13px var(--mono);width:250px}
+button.ghost,button.small{background:#0d1017;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
+button.ghost:hover,button.small:hover{border-color:var(--mint)}
+.drop{border:1.5px dashed #46506220;border-color:#465062;border-radius:12px;padding:18px;text-align:center;color:var(--muted);transition:.15s}
+.drop.over{border-color:var(--mint);background:#b3f6900d;color:var(--ink)}
+.drop label{color:var(--sky);cursor:pointer;text-decoration:underline}.drop input{display:none}
+.exrow{display:flex;align-items:center;gap:12px;margin:12px 0 4px;flex-wrap:wrap}.hint{color:var(--dim);font-size:13px;margin:4px 0 0}
+dl.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 10px}
+dl.stats div{background:#0d1017;border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+dl.stats dt{font:11px var(--mono);color:var(--dim);letter-spacing:.08em;text-transform:uppercase}dl.stats dd{margin:0;font-weight:600}
+canvas{width:100%;display:block;border-radius:8px;background:#0d1017;border:1px solid var(--line)}
+.tabs{display:flex;gap:4px;margin-bottom:8px}.tabs button{background:transparent;border:1px solid transparent;color:var(--muted);border-radius:7px;padding:4px 10px;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
+.tabs button.on{border-color:var(--line);color:var(--ink);background:#0d1017}
+pre{margin:0;background:#0b0e14;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.55 var(--mono);color:#cfd6e2;overflow:auto;white-space:pre-wrap;word-break:break-word}
+pre .k{color:var(--sky)}pre .s{color:var(--mint)}pre .n{color:var(--sun)}pre .c{color:var(--dim)}
+.runrow{display:flex;align-items:center;gap:14px;margin-top:14px}
+button.run{background:var(--mint);color:#0f1a0a;border:0;border-radius:11px;padding:12px 22px;font:700 16px "Segoe UI",sans-serif;cursor:pointer;box-shadow:0 0 24px #b3f69044}
+button.run:disabled{background:#3a4352;color:#8792a3;box-shadow:none;cursor:not-allowed}
+.respLine{font:600 15px var(--mono);color:var(--muted);margin:0 0 14px}.respLine b{color:var(--mint)}.respLine b.err{color:var(--rose)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+.kpi{background:#0d1017;border:1px solid var(--line);border-radius:11px;padding:10px 13px}
+.kpi small{display:block;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.kpi b{display:block;font-size:24px;line-height:1.25}.kpi span{font-size:12.5px;color:var(--muted)}
+@media (max-width:980px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.tl{display:grid;grid-template-columns:92px 1fr;gap:6px 10px;align-items:center;font:12px var(--mono);color:var(--muted)}
+.cells{display:flex;gap:2px;height:26px}.cells i{flex:1;border-radius:3px;cursor:pointer;min-width:2px;position:relative}
+.cells i.sel{outline:2px solid #fff;outline-offset:1px;z-index:1}.cells i.none{background:repeating-linear-gradient(45deg,#232a36 0 3px,#171c26 3px 6px)}
+.cells i.unk{background:#2b3240;box-shadow:inset 0 0 0 1px #6f7b8d}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin:10px 0 0 102px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.inspect{display:grid;grid-template-columns:260px 1fr;gap:18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.inspect h3{margin:0 0 4px;font-size:17px}.inspect p{margin:2px 0;color:var(--muted);font-size:13.5px}
+.bars{display:grid;gap:6px}.bar{display:grid;grid-template-columns:140px 1fr 52px;gap:10px;align-items:center;font-size:13.5px;color:var(--muted)}
+.bar .t{position:relative;height:14px;background:#0d1017;border:1px solid var(--line);border-radius:7px}
+.bar .t b{position:absolute;inset:0 auto 0 0;border-radius:7px}.bar .t u{position:absolute;left:75%;top:-5px;bottom:-5px;border-left:2px dashed #ffcf7a99}
+.bar output{font:13px var(--mono);text-align:right}.bar.top{color:var(--ink)}.bar.top output{color:var(--mint)}
+details{margin-top:16px}summary{cursor:pointer;color:var(--muted);font-weight:600}details pre{max-height:420px;margin-top:10px}
+.mon{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}@media (max-width:980px){.mon{grid-template-columns:repeat(3,1fr)}}
+ul.watch{margin:14px 0 0;padding-left:18px;color:var(--muted)}ul.watch li{margin:3px 0}ul.watch b{color:var(--ink)}
+dl.cardlist{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;margin:0}dl.cardlist dt{color:var(--dim);font:12.5px var(--mono)}dl.cardlist dd{margin:0}
+.note{border-left:3px solid var(--sun);background:#ffcf7a0f;padding:10px 14px;border-radius:0 10px 10px 0;color:var(--muted);font-size:14px}
+.err{color:var(--rose)}
+footer{color:var(--dim);font-size:13px;margin-top:26px}
+</style>
+<body>
+<header class="top">
+  <a class="brand" href="https://miemiess.github.io/EMG-Insight/project.html"><b>∿</b> EMGInsight</a><span class="crumb">Gesture model · live inference demo</span>
+  <nav><a id="docsLink" href="#" target="_blank" rel="noopener" hidden>API docs (Swagger) ↗</a>
+    <a href="https://github.com/miemiess/EMG-Insight/tree/main/src/emginsight/serving" target="_blank" rel="noopener">Service code ↗</a>
+    <a href="https://github.com/miemiess/EMG-Insight/actions/workflows/ci-cd.yml" target="_blank" rel="noopener">CI/CD ↗</a></nav>
+</header>
+<main>
+  <p class="eyebrow">SERVING · HOW THE TRAINED MODEL IS CONSUMED</p>
+  <h1>Recognise gestures in a <em>raw EMG file</em></h1>
+  <p class="lede">Send a UCI recording (8 forearm channels, about 1 kHz). The service cuts it into 200 ms windows, turns each window into
+    24 features, standardises them with the training statistics, averages 100 trees and answers “unknown” below 0.75 confidence —
+    one JSON answer per window.</p>
+
+  <section class="card status">
+    <div class="seg" role="tablist" aria-label="Where the model runs">
+      <button id="bServer" data-b="server" type="button">FastAPI server</button><button id="bBrowser" data-b="browser" type="button">In this browser</button>
+    </div>
+    <p id="statusText"><span class="dot"></span>Looking for the model…</p>
+    <p id="modelLine"></p>
+    <div class="connect" id="connect" hidden><input type="url" id="apiUrl" value="http://localhost:8000" aria-label="API address">
+      <button class="small" id="connectBtn" type="button">Connect to FastAPI</button><span class="hint" id="connectNote">Start it with <code>docker run -p 8000:8000 emginsight-api</code></span></div>
+  </section>
+
+  <div class="two">
+    <section class="card"><span class="tag">1 · Input</span><h2 id="fileName">Choose a recording</h2>
+      <div class="drop" id="drop">Drop a UCI <b>.txt / .csv</b> file here or <label>browse<input type="file" id="file" accept=".txt,.csv"></label>
+        <p class="hint">Columns <code>channel1 … channel8</code>; optional <code>time</code> (ms) and <code>class</code> (0–7, enables scoring).</p></div>
+      <div class="exrow"><button class="ghost" id="useExample" type="button">Use example · uci_p09_rest_fist.txt</button>
+        <span class="hint">Test participant 09, never used in training: rest, then a fist (5 s).</span></div>
+      <dl class="stats" id="fileStats" hidden></dl>
+      <canvas id="wave" width="1100" height="250" hidden></canvas>
+      <p class="hint err" id="fileErr"></p>
+    </section>
+    <section class="card"><span class="tag">2 · Request</span><h2 id="reqLine">POST /gesture/predict-file</h2>
+      <div class="tabs" id="tabs"><button class="on" data-t="curl" type="button">curl</button><button data-t="python" type="button">Python</button><button data-t="http" type="button">HTTP</button></div>
+      <pre id="code"></pre>
+      <div class="runrow"><button class="run" id="run" type="button" disabled>▶ Run inference</button><span class="hint" id="runNote">Choose a recording first.</span></div>
+    </section>
+  </div>
+
+  <section class="card" id="respCard" hidden><span class="tag">3 · Response</span><h2>One answer per 200 ms window</h2>
+    <p class="respLine" id="respLine"></p>
+    <div class="kpis" id="kpis"></div>
+    <div class="tl"><span>prediction</span><div class="cells" id="predCells"></div><span id="labRowName">label</span><div class="cells" id="labCells"></div></div>
+    <div class="legend" id="legend"></div>
+    <div class="inspect"><div id="winInfo"></div><div class="bars" id="bars"></div></div>
+    <details><summary>Raw JSON response</summary><pre id="json"></pre></details>
+  </section>
+
+  <section class="card"><span class="tag">4 · Monitoring</span><h2 id="monTitle">What the running service reports</h2>
+    <div class="mon" id="mon"></div>
+    <ul class="watch">
+      <li><b>Latency</b> — milliseconds per window and per request; a window must be answered well within its own 200 ms.</li>
+      <li><b>Drift signals</b> — the share of “unknown” and low-confidence (&lt; 0.5) windows rises when the inputs stop looking like the training people.</li>
+      <li><b>Input checks</b> — 8 channels, about 1 kHz, finite values, file size limit; bad files get a 4xx answer and count as errors.</li>
+      <li><b>Accuracy</b> — needs labelled feedback from real users; without labels a deployed service can only watch the signals above.</li>
+    </ul>
+  </section>
+
+  <section class="card"><span class="tag">Model card</span><h2>What answers the request</h2><dl class="cardlist" id="card"></dl></section>
+
+  <p class="note">A score on one 5-second file is not the model's accuracy. Across seven held-out people the model reached 0.773 macro-F1
+    (77.6% accuracy) on six gestures; with the 0.75 threshold about 59 of 100 windows are answered and 93.6% of those are correct.</p>
+  <footer>EMGInsight · Group 12 · Production Ready ML · the API is src/emginsight/serving/app.py, packaged by deploy/api/Dockerfile and tested on every push.</footer>
+</main>
+<!-- optional on a static site: example + model card exported from the API, and the exported forest; missing when served by the API -->
+<script src="assets/present/api-example.js"></script>
+<script src="data/simulator-data.js"></script>
+<script src="js/simulation.js"></script>
+<script>
+"use strict";
+(() => {
+  const NAMES = {0: "unknown", 1: "rest", 2: "fist", 3: "wrist flexion", 4: "wrist extension", 5: "radial deviation", 6: "ulnar deviation"};
+  const COL = {"unknown": "#2b3240", "rest": "#78909c", "fist": "#ff8f9b", "wrist flexion": "#8fd3ff", "wrist extension": "#b3f690",
+               "radial deviation": "#ffcf7a", "ulnar deviation": "#d5c8fc"};
+  const LOW_CONFIDENCE = 0.5;                       // emginsight.gesture.predict.LOW_CONFIDENCE
+  const EX = window.API_EXAMPLE || null;            // static site: example file + GET /models of the API
+  const SIM = window.EMG_SIMULATOR || null;         // static site: exported forest (same model file as the API)
+  const CAN_BROWSER = !!(SIM && typeof inferGesture === "function");
+  const q = new URLSearchParams(location.search);
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+  const pct = v => (100 * v).toFixed(v > 0 && v < .1 ? 1 : 0) + "%";
+
+  let api = null;            // {base, health, models} of a connected FastAPI server
+  let backend = null;        // "server" | "browser"
+  let input = null;          // {name, text, parsed}
+  let result = null, selected = 0;
+  const session = {requests: 0, errors: 0, windows: 0, seconds: 0, unknown: 0, low: 0};
+
+  // ------------------------------------------------------------------ the model's contract (from GET /models, or the exported card)
+  const card = () => (api && api.models) || (EX && EX.models) || null;
+  const prep = () => (card() && card().preprocessing) || {window_size: 200, step_size: 100, max_gap_ms: 20};
+  const threshold = () => (card() && card().reject_threshold) || 0.75;
+
+  // ------------------------------------------------------------------ server discovery
+  async function getJSON(url, ms = 2500) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, {signal: ctl.signal, cache: "no-store"});
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  async function connect(base) {
+    base = base.replace(/\/+$/, "");
+    const health = await getJSON(base + "/health");
+    if (!health.models || !health.models.gesture) throw new Error("the gesture model is not loaded on this server");
+    const models = await getJSON(base + "/models");
+    api = {base, health, models: models.gesture};
+    return api;
+  }
+  async function discover() {
+    const tries = [];
+    if (q.get("api")) tries.push(q.get("api"));
+    // served by the API itself (http://host:8000/demo) → same origin; a local file → look for a local server.
+    // A public static site does not probe the visitor's machine; it offers the Connect button instead.
+    if (/^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname)) tries.push(location.origin);
+    if (location.protocol === "file:") tries.push("http://localhost:8000");
+    for (const base of [...new Set(tries)]) { try { return await connect(base); } catch (e) { /* try the next one */ } }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ status and backend switch
+  function setBackend(b) {
+    backend = b;
+    $("bServer").classList.toggle("on", b === "server"); $("bBrowser").classList.toggle("on", b === "browser");
+    $("bServer").disabled = !api; $("bBrowser").disabled = !CAN_BROWSER;
+    $("connect").hidden = !!api;
+    const c = card();
+    if (b === "server") {
+      $("statusText").innerHTML = `<span class="dot ok"></span><b>Connected to the FastAPI service</b> at <code>${esc(api.base)}</code> · API ${esc(api.health.version)} · scikit-learn ${esc(api.health.sklearn)} · requests go to the real endpoint.`;
+      $("docsLink").href = api.base + "/docs"; $("docsLink").hidden = false;
+    } else if (b === "browser") {
+      $("statusText").innerHTML = `<span class="dot warn"></span><b>No server connected — running in this browser.</b> The exported forest is the same model file the API loads${c ? ` (SHA-256 ${esc(c.sha256.slice(0, 12))}…)` : ""} and gives the same answer on every window; the response follows the API's JSON schema. Start the API to send real HTTP requests.`;
+      $("docsLink").hidden = true;
+    } else {
+      $("statusText").innerHTML = `<span class="dot"></span><b>No model available.</b> Start the API (<code>docker run -p 8000:8000 emginsight-api</code>) and connect, or open this page from the project's web site.`;
+    }
+    $("modelLine").textContent = c ? `${c.model_class} · ${c.features} × ${c.preprocessing.channels} channels · window ${c.preprocessing.window_size} / step ${c.preprocessing.step_size} samples · reject < ${c.reject_threshold} · ${c.file} · SHA-256 ${c.sha256.slice(0, 16)}…` : "";
+    renderCode(); renderCard(); renderMonitoring(); updateRun();
+  }
+  $("bServer").onclick = () => api && setBackend("server");
+  $("bBrowser").onclick = () => CAN_BROWSER && setBackend("browser");
+  $("connectBtn").onclick = async () => {
+    $("connectNote").textContent = "Connecting…";
+    try { await connect($("apiUrl").value); setBackend("server"); }
+    catch (e) { $("connectNote").innerHTML = `<span class="err">Could not reach ${esc($("apiUrl").value)}/health (${esc(e.message || e)}).</span> Is the container running?`; }
+  };
+
+  // ------------------------------------------------------------------ input: parse like emginsight.gesture.predict.read_input
+  function parseRecording(text) {
+    const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) throw new Error("The file is empty.");
+    const sep = lines[0].includes(",") ? /\s*,\s*/ : /\s+/;
+    const head = lines[0].trim().split(sep);
+    const ch = [1, 2, 3, 4, 5, 6, 7, 8].map(k => head.indexOf("channel" + k));
+    if (ch.some(i => i < 0)) throw new Error("Missing channel columns: the file needs channel1 … channel8 (UCI format).");
+    const ti = head.indexOf("time"), ci = head.indexOf("class"), n = lines.length - 1;
+    const signal = new Array(n), time = new Float64Array(n), labels = ci >= 0 ? new Int32Array(n) : null;
+    for (let r = 0; r < n; r++) {
+      const cells = lines[r + 1].trim().split(sep);
+      const row = ch.map(i => Number(cells[i]));
+      if (row.some(v => !Number.isFinite(v))) throw new Error(`Row ${r + 2}: channels must be finite numbers.`);
+      signal[r] = row;
+      time[r] = ti >= 0 ? Number(cells[ti]) : r;
+      if (labels) {
+        const c = Number(cells[ci]);
+        if (!Number.isInteger(c) || c < 0 || c > 7) throw new Error(`Row ${r + 2}: class must be an integer 0–7.`);
+        labels[r] = c;
+      }
+    }
+    const diffs = [];
+    for (let r = 1; r < n; r++) {
+      if (!Number.isFinite(time[r]) || time[r] < time[r - 1]) throw new Error("The time column must be finite and must not go backwards.");
+      diffs.push(time[r] - time[r - 1]);
+    }
+    if (diffs.length) {
+      diffs.sort((a, b) => a - b);
+      const m = diffs.length % 2 ? diffs[(diffs.length - 1) / 2] : (diffs[diffs.length / 2 - 1] + diffs[diffs.length / 2]) / 2;
+      if (m < .8 || m > 1.25) throw new Error(`Median sample spacing is ${m.toPrecision(3)} ms; the model expects UCI signals at about 1 kHz.`);
+    }
+    return {signal, time, labels};
+  }
+  function setInput(name, text) {
+    $("fileErr").textContent = "";
+    try { input = {name, text, parsed: parseRecording(text)}; }
+    catch (e) { input = null; $("fileErr").textContent = e.message; $("fileStats").hidden = $("wave").hidden = true; updateRun(); return false; }
+    const {signal, time, labels} = input.parsed, secs = (time[time.length - 1] - time[0]) / 1000;
+    $("fileName").textContent = name;
+    $("fileStats").innerHTML = [["rows", signal.length.toLocaleString("en")], ["channels", "8"], ["duration", secs.toFixed(1) + " s"],
+      ["labels", labels ? "yes · scored" : "none"]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+    $("fileStats").hidden = false;
+    drawWave(); renderCode(); updateRun();
+    return true;
+  }
+  async function exampleText() {
+    if (EX) return EX.text;
+    const r = await fetch((api ? api.base : "") + "/demo/example.txt");
+    if (!r.ok) throw new Error("example file not available");
+    return r.text();
+  }
+  $("useExample").onclick = async () => {
+    try { setInput("uci_p09_rest_fist.txt", await exampleText()); } catch (e) { $("fileErr").textContent = e.message; }
+  };
+  $("file").onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => setInput(f.name, t)); };
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) f.text().then(t => setInput(f.name, t)); });
+
+  function drawWave(sel) {
+    const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height, {signal, labels} = input.parsed, n = signal.length;
+    cv.hidden = false; g.clearRect(0, 0, W, H);
+    const top = 10, lane = (H - top - 26) / 8;
+    let peak = 1e-12;                                   // loop, not Math.max(...): files can have 600,000 rows
+    for (let i = 0; i < n; i += 7) for (const v of signal[i]) peak = Math.max(peak, Math.abs(v));
+    const x = i => 8 + (W - 16) * i / (n - 1);
+    if (result && sel != null) {
+      const w = result.predictions[sel], size = result.window_size;
+      g.fillStyle = "#ffffff14"; g.fillRect(x(w.start_sample), top - 4, x(w.start_sample + size) - x(w.start_sample), H - top - 22);
+      g.strokeStyle = "#ffffffaa"; g.lineWidth = 1.5; g.strokeRect(x(w.start_sample), top - 4, x(w.start_sample + size) - x(w.start_sample), H - top - 22);
+    }
+    for (let c = 0; c < 8; c++) {
+      const mid = top + lane * (c + .5);
+      g.strokeStyle = c % 2 ? "#8fd3ff" : "#b3f690"; g.globalAlpha = .85; g.lineWidth = 1; g.beginPath();
+      const stride = Math.max(1, Math.floor(n / (W * 2)));
+      for (let i = 0; i < n; i += stride) { const y = mid - signal[i][c] / peak * lane * .55; i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (labels) for (let i = 0; i < n; i += 4) { g.fillStyle = COL[NAMES[labels[i]]] || "#2b3240"; g.fillRect(x(i), H - 14, (W - 16) / n * 4 + 1, 8); }
+    g.fillStyle = "#7d889a"; g.font = "12px Consolas"; g.fillText(labels ? "label" : "", W - 44, H - 18);
+  }
+
+  // ------------------------------------------------------------------ request snippets
+  function renderCode() {
+    const base = backend === "server" && api ? api.base : "http://localhost:8000", name = input ? input.name : "recording.txt";
+    const url = `${base}/gesture/predict-file?include_windows=true`;
+    const code = {
+      curl: `<span class="c"># send the file, get one prediction per 200 ms window</span>\ncurl -F <span class="s">"file=@${esc(name)}"</span> \\\n  <span class="s">"${esc(url)}"</span>`,
+      python: `<span class="k">import</span> requests\n\n<span class="k">with</span> open(<span class="s">"${esc(name)}"</span>, <span class="s">"rb"</span>) <span class="k">as</span> f:\n    r = requests.post(<span class="s">"${esc(url)}"</span>, files={<span class="s">"file"</span>: f})\nr.raise_for_status()\nprint(r.json()[<span class="s">"predicted_share"</span>])`,
+      http: `<span class="k">POST</span> /gesture/predict-file?include_windows=true HTTP/1.1\nHost: ${esc(base.replace(/^https?:\/\//, ""))}\nContent-Type: multipart/form-data; boundary=…\n\n<span class="c">--…  file=${esc(name)} (${input ? input.parsed.signal.length.toLocaleString("en") + " rows × 8 channels" : "UCI .txt / .csv"})</span>`,
+    };
+    const t = ($("tabs").querySelector(".on") || {}).dataset?.t || "curl";
+    $("code").innerHTML = code[t];
+    $("reqLine").textContent = backend === "server" ? `POST ${api.base.replace(/^https?:\/\//, "")}/gesture/predict-file` : "POST /gesture/predict-file";
+  }
+  $("tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); renderCode(); };
+  function updateRun() {
+    $("run").disabled = !input || !backend;
+    $("runNote").textContent = !backend ? "No model available." : !input ? "Choose a recording first."
+      : backend === "server" ? `Sends the file to ${api.base}.` : "Runs the same model in this browser.";
+  }
+
+  // ------------------------------------------------------------------ inference
+  async function runServer() {
+    const fd = new FormData();
+    fd.append("file", new Blob([input.text], {type: "text/plain"}), input.name);
+    const t0 = performance.now();
+    const r = await fetch(api.base + "/gesture/predict-file?include_windows=true", {method: "POST", body: fd});
+    const body = await r.json().catch(() => ({detail: r.statusText}));
+    return {status: r.status, statusText: r.statusText || (r.ok ? "OK" : ""), body, roundTrip: performance.now() - t0, where: "server"};
+  }
+  // same steps as emginsight.serving.app.predict_gesture, with js/simulation.js inferGesture for features, scaling and trees
+  function runBrowser() {
+    const {signal, time, labels} = input.parsed, {window_size: size, step_size: step, max_gap_ms: gap} = prep(), thr = threshold();
+    const t0 = performance.now();
+    const breaks = new Int32Array(signal.length);
+    for (let i = 1; i < signal.length; i++) breaks[i] = breaks[i - 1] + (time[i] - time[i - 1] > gap ? 1 : 0);
+    const starts = [];
+    for (let s = 0; s + size <= signal.length; s += step) if (breaks[s + size - 1] === breaks[s]) starts.push(s);
+    if (!starts.length) return {status: 400, statusText: "Bad Request", body: {detail: `The signal is shorter than one ${size}-sample window (or every window has a time gap).`}, roundTrip: performance.now() - t0, where: "browser"};
+    const classes = SIM.classes.map(Number), began = performance.now();
+    const rows = starts.map(s => inferGesture(signal.slice(s, s + size), SIM).p);
+    const seconds = (performance.now() - began) / 1000;
+    const counts = {unknown: 0}; classes.forEach(c => { counts[NAMES[c]] = 0; });
+    let raw = [], conf = [];
+    const predictions = starts.map((s, j) => {
+      const p = rows[j], c = Math.max(...p), top = classes[p.indexOf(c)], label = c < thr ? 0 : top;
+      raw.push(top); conf.push(c); counts[NAMES[label]]++;
+      const probabilities = {}; classes.forEach((k, i) => { probabilities[NAMES[k]] = Math.round(p[i] * 1e4) / 1e4; });
+      return {start_sample: s, time_ms: time[s + Math.floor(size / 2)], label, name: NAMES[label], confidence: Math.round(c * 1e4) / 1e4, probabilities};
+    });
+    const n = starts.length, share = {};
+    Object.keys(counts).forEach(k => { share[k] = counts[k] / n; });
+    const body = {file: input.name, task: "gesture", windows: n, window_size: size, step_size: step,
+      majority: Object.keys(counts).reduce((a, b) => counts[b] > counts[a] ? b : a), predicted_share: share, reject_threshold: thr,
+      ms_per_window: 1000 * seconds / n,
+      monitoring: {mean_confidence: conf.reduce((a, b) => a + b, 0) / n, low_confidence_share: conf.filter(c => c < LOW_CONFIDENCE).length / n}};
+    if (labels) {
+      let scored = 0, correct = 0;
+      starts.forEach((s, j) => {
+        let uniform = true;
+        for (let i = s; i < s + size; i++) if (labels[i] !== labels[s]) { uniform = false; break; }
+        if (uniform && classes.includes(labels[s])) { scored++; correct += raw[j] === labels[s]; }
+      });
+      body.evaluation = {windows: scored, accuracy: scored ? correct / scored : null};
+    }
+    body.predictions = predictions;
+    session.requests++; session.windows += n; session.seconds += seconds;
+    session.unknown += counts.unknown; session.low += conf.filter(c => c < LOW_CONFIDENCE).length;
+    return {status: 200, statusText: "OK", body, roundTrip: performance.now() - t0, where: "browser"};
+  }
+  $("run").onclick = run;
+  async function run() {
+    if (!input || !backend) return;
+    $("run").disabled = true; $("runNote").textContent = backend === "server" ? "Waiting for the server…" : "Computing…";
+    let res;
+    try { res = backend === "server" ? await runServer() : runBrowser(); }
+    catch (e) { res = {status: 0, statusText: "Network error", body: {detail: String(e.message || e)}, roundTrip: 0, where: backend}; }
+    if (res.where === "browser" && res.status !== 200) session.errors++;
+    result = res.status === 200 ? res.body : null;
+    renderResponse(res);
+    await renderMonitoring();
+    updateRun();
+  }
+
+  // ------------------------------------------------------------------ response
+  function renderResponse(res) {
+    $("respCard").hidden = false;
+    const ok = res.status === 200, b = res.body;
+    $("respLine").innerHTML = `<b class="${ok ? "" : "err"}">${res.status || "—"} ${esc(res.statusText)}</b> · ${res.where === "server" ? `round trip ${res.roundTrip.toFixed(0)} ms from ${esc(api.base)}` : `computed in this browser in ${res.roundTrip.toFixed(0)} ms`}`;
+    $("json").innerHTML = highlight(JSON.stringify(b, null, 2));
+    if (!ok) {
+      $("kpis").innerHTML = `<div class="kpi" style="grid-column:1/-1"><small>error</small><span class="err">${esc(typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail))}</span></div>`;
+      $("predCells").innerHTML = $("labCells").innerHTML = $("legend").innerHTML = $("winInfo").innerHTML = $("bars").innerHTML = "";
+      return;
+    }
+    const ev = b.evaluation, P = b.predictions;
+    const truth = truthPerWindow(P, b.window_size);
+    const kp = [
+      ["windows", b.windows, `${b.window_size} samples, step ${b.step_size}`],
+      ["majority", b.majority, `${pct(b.predicted_share[b.majority])} of windows`],
+      ["labelled windows", ev ? (ev.accuracy == null ? "—" : `${Math.round(ev.accuracy * ev.windows)} / ${ev.windows}`) : "no labels", ev && ev.accuracy != null ? `${(100 * ev.accuracy).toFixed(1)}% correct (top class)` : "upload a class column to score"],
+      ["unknown", pct(b.predicted_share.unknown || 0), `confidence below ${b.reject_threshold}`],
+      ["latency", `${b.ms_per_window.toFixed(2)} ms`, `per window · model time${res.where === "server" ? " on the server" : ""}`],
+    ];
+    $("kpis").innerHTML = kp.map(([k, v, s]) => `<div class="kpi"><small>${k}</small><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join("");
+    $("predCells").innerHTML = P.map((w, j) => `<i data-j="${j}" class="${w.name === "unknown" ? "unk" : ""}" style="${w.name === "unknown" ? "" : `background:${COL[w.name]}`}" title="window ${j + 1}: ${esc(w.name)}"></i>`).join("");
+    $("labRowName").textContent = truth ? "label" : "";
+    $("labCells").innerHTML = truth ? truth.map((t, j) => `<i data-j="${j}" class="${t ? "" : "none"}" style="${t ? `background:${COL[NAMES[t]]}` : ""}" title="window ${j + 1}: ${t ? NAMES[t] : "mixed / unlabelled · not scored"}"></i>`).join("") : "";
+    const used = new Set(P.map(w => w.name)); if (truth) truth.forEach(t => t && used.add(NAMES[t]));
+    $("legend").innerHTML = Object.values(NAMES).filter(k => used.has(k)).map(k => `<span><i style="background:${COL[k]};${k === "unknown" ? "box-shadow:inset 0 0 0 1px #6f7b8d" : ""}"></i>${k}</span>`).join("") +
+      (truth ? `<span><i style="background:repeating-linear-gradient(45deg,#232a36 0 3px,#171c26 3px 6px)"></i>mixed / unlabelled (not scored)</span>` : "") + `<span>· click a window</span>`;
+    // open on an informative window: the first labelled one the model answers with a gesture other than rest
+    const firstHit = P.findIndex((w, j) => w.name !== "unknown" && w.name !== "rest" && (!truth || truth[j]));
+    selected = firstHit >= 0 ? firstHit : 0;
+    pick(selected, truth);
+  }
+  function truthPerWindow(P, size) {
+    const labels = input && input.parsed.labels;
+    if (!labels) return null;
+    return P.map(w => { const s = w.start_sample; for (let i = s; i < s + size; i++) if (labels[i] !== labels[s]) return null; return labels[s] >= 1 && labels[s] <= 6 ? labels[s] : null; });
+  }
+  function pick(j, truth) {
+    if (!result) return;
+    selected = j;
+    truth = truth === undefined ? truthPerWindow(result.predictions, result.window_size) : truth;
+    const w = result.predictions[j], probs = Object.entries(w.probabilities), top = Math.max(...probs.map(p => p[1]));
+    const topName = probs.find(p => p[1] === top)[0], t = truth && truth[j];
+    document.querySelectorAll(".cells i").forEach(c => c.classList.toggle("sel", Number(c.dataset.j) === j));
+    const t0 = input.parsed.time[0];
+    $("winInfo").innerHTML = `<h3>Window ${j + 1} / ${result.windows}</h3><p>${((w.time_ms - t0) / 1000).toFixed(2)} s · samples ${w.start_sample}–${w.start_sample + result.window_size - 1}</p>
+      <p style="margin-top:8px;font-size:16px;color:var(--ink)">→ <b style="color:${w.name === "unknown" ? "#a4b0c1" : COL[w.name]}">${esc(w.name)}</b> · confidence ${w.confidence.toFixed(2)} ${w.confidence >= result.reject_threshold ? "≥" : "&lt;"} ${result.reject_threshold}</p>
+      <p>${t ? `label: ${NAMES[t]} ${topName === NAMES[t] ? "✓" : "✗"}${w.name === "unknown" ? ` (top class ${topName})` : ""}` : truth ? "label: mixed / unlabelled · not scored" : "no label in the file"}</p>`;
+    $("bars").innerHTML = probs.map(([k, v]) => `<div class="bar ${v === top ? "top" : ""}"><span>${k}</span><span class="t"><b style="width:${(v * 100).toFixed(1)}%;background:${COL[k]}"></b><u></u></span><output>${v.toFixed(2)}</output></div>`).join("");
+    if (input) drawWave(j);
+  }
+  ["predCells", "labCells"].forEach(id => $(id).addEventListener("click", e => { const c = e.target.closest("i"); if (c) pick(Number(c.dataset.j)); }));
+  addEventListener("keydown", e => {
+    if (!result || e.target.closest("input")) return;
+    if (e.key === "ArrowRight") pick(Math.min(result.windows - 1, selected + 1));
+    if (e.key === "ArrowLeft") pick(Math.max(0, selected - 1));
+  });
+  function highlight(json) {
+    return esc(json).replace(/(&quot;[^&]*?&quot;)(\s*:)?|(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)|\b(true|false|null)\b/g,
+      (m, s, colon, num, lit) => s ? `<span class="${colon ? "k" : "s"}">${s}</span>${colon || ""}` : num ? `<span class="n">${num}</span>` : `<span class="c">${lit}</span>`);
+  }
+
+  // ------------------------------------------------------------------ monitoring and model card
+  async function renderMonitoring() {
+    let m = null, scope = "";
+    if (backend === "server") {
+      try { m = (await getJSON(api.base + "/metrics")).gesture; scope = `GET ${api.base}/metrics · since the server started`; } catch (e) { m = null; }
+    } else if (backend === "browser") {
+      m = {requests: session.requests, errors: session.errors, windows: session.windows,
+           ms_per_window: session.windows ? 1000 * session.seconds / session.windows : null,
+           unknown_share: session.windows ? session.unknown / session.windows : null,
+           low_confidence_share: session.windows ? session.low / session.windows : null};
+      scope = "this browser session · the API reports the same counters at GET /metrics";
+    }
+    $("monTitle").textContent = scope ? "What the running service reports" : "Monitoring";
+    const f = (v, kind) => v == null ? "—" : kind === "ms" ? v.toFixed(2) + " ms" : kind === "%" ? pct(v) : v.toLocaleString("en");
+    const items = m ? [["requests", f(m.requests)], ["errors", f(m.errors)], ["windows", f(m.windows)], ["latency / window", f(m.ms_per_window, "ms")],
+      ["unknown share", f(m.unknown_share ?? (m.windows ? 0 : null), "%")], ["low confidence", f(m.low_confidence_share ?? (m.windows ? 0 : null), "%")]] : [];
+    $("mon").innerHTML = items.map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join("") +
+      (scope ? `<p class="hint" style="grid-column:1/-1;margin:0">${esc(scope)}</p>` : "");
+  }
+  function renderCard() {
+    const c = card();
+    if (!c) { $("card").innerHTML = "<dt>model</dt><dd>not loaded</dd>"; return; }
+    const rows = [
+      ["model", `${c.model_class}, trained on ${c.train_subjects} people (UCI EMG for Gestures)`],
+      ["classes", Object.values(c.classes).join(" · ") + " · plus “unknown” below the threshold"],
+      ["features", `${c.features} per channel → ${3 * c.preprocessing.channels} inputs, standardised with training statistics`],
+      ["windows", `${c.preprocessing.window_size} samples (200 ms at 1 kHz), step ${c.preprocessing.step_size}; windows with a time gap over ${c.preprocessing.max_gap_ms} ms are skipped`],
+      ["held-out test", `macro-F1 ${c.metrics.macro_f1.toFixed(3)} · accuracy ${(100 * c.metrics.accuracy).toFixed(1)}% on 7 people never used for training or selection`],
+      ["reject threshold", `${c.reject_threshold} (chosen on validation people)`],
+      ["artifact", `${c.file} · SHA-256 ${c.sha256}`],
+      ["integrity", "the service refuses to load a model whose SHA-256 or scikit-learn version does not match its model card"],
+    ];
+    $("card").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+  }
+
+  // ------------------------------------------------------------------ start
+  (async () => {
+    const found = await discover();
+    const want = q.get("backend");
+    setBackend(want === "browser" && CAN_BROWSER ? "browser" : found ? "server" : CAN_BROWSER ? "browser" : null);
+    if (q.get("run") === "example") { await $("useExample").onclick(); if (input) await run(); }
+  })();
+})();
+</script>
+</html>

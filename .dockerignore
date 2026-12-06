@@ -6,6 +6,8 @@
 !deploy/requirements.txt
 !deploy/api/requirements.txt
 !deploy/api/models/
+!deploy/api/examples/uci_p09_rest_fist.txt
+!demo/web/model.html
 !results/runs/fatigue/full_dataset/fatigue_model.joblib
 !results/fatigue/full_dataset/model_card.json
 !results/runs/force/force_model.joblib

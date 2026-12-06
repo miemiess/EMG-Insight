@@ -12,7 +12,7 @@ from snapshots import (
 )
 
 OUTPUT = ROOT / "build/pages"
-PAGES = ("index.html", "development.html", "force.html", "fatigue.html", "fatigue-single.html", "present.html", "project.html")
+PAGES = ("index.html", "development.html", "force.html", "fatigue.html", "fatigue-single.html", "present.html", "project.html", "model.html")
 STATIC = ("css", "js", "assets/present", "assets/project")
 GESTURE_SNAPSHOTS = ("session.js", "simulator-data.js", "development-data.js")
 FORCE_SNAPSHOTS = ("force-data.js",)

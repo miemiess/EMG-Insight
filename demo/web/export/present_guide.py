@@ -70,7 +70,7 @@ MLOPS = [
     ("a · 问题与用例", "1、5", "新用户第一次戴上设备进行握持训练。"),
     ("b · 数据与特征", "4、6、7、11、15", "剔除断点与混合标签窗，提取时域与频域特征。"),
     ("c · 开发与评估", "6、8、12、16、23", "固定划分、验证选型、留出用户评估、模型卡与文件哈希。"),
-    ("d · 模型打包", "23", "FastAPI 接收原始文件；Dockerfile 固定推理环境。"),
+    ("d · 模型打包", "23、26", "FastAPI 接收原始文件；Dockerfile 固定推理环境；镜像自带演示页 /demo。"),
     ("e · 模型部署", "23", "在 kind 测试集群部署双副本，经 Kubernetes Service 调用模型。"),
     ("f · CI/CD", "23", "GitHub Actions 跑测试、构建与冒烟测试、发布镜像、验证部署。"),
 ]
@@ -250,7 +250,7 @@ SLIDE_TEXT = [
     ),
     # 23
     SlideText(
-        detail="本页讲“怎样复现一次预测”：讲者点标题右侧的 Run（或按 R），不切换窗口，也不请评委操作。点下后浏览器现场运行训练好的随机森林：模型文件与 API（POST /gesture/predict-file，Docker 镜像里同一套代码）的 SHA-256 相同，对真实文件的 50 个窗口逐个算特征、标准化、过 100 棵树，并与导出时记录的接口返回逐窗比对，屏幕显示 50 / 50 一致；所以可以说 this browser runs our trained forest。说清两个分母：50 是全部窗口，31 是标签一致、可以评分的窗口；31/31 只是 5 秒短记录，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 仍提前打开，留到问答。",
+        detail="本页讲“怎样复现一次预测”：讲者点标题右侧的 Run（或按 R），不切换窗口，也不请评委操作。点下后浏览器现场运行训练好的随机森林：模型文件与 API（POST /gesture/predict-file，Docker 镜像里同一套代码）的 SHA-256 相同，对真实文件的 50 个窗口逐个算特征、标准化、过 100 棵树，并与导出时记录的接口返回逐窗比对，屏幕显示 50 / 50 一致；所以可以说 this browser runs our trained forest。说清两个分母：50 是全部窗口，31 是标签一致、可以评分的窗口；31/31 只是 5 秒短记录，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。模型演示页（FastAPI /demo）提前打开，留到问答。",
         english="This file is five seconds of raw EMG from test participant nine, resting then making a fist. Let me press Run. This browser now runs our trained forest on it, the same model file our API serves. Each window becomes 24 features, is standardised and goes through 100 trees; below 0.75 confidence it answers unknown. All 31 labelled windows are correct, and every window matches the API's answer. Behind it, every push runs our tests, smoke-tests the Docker image and deploys it to a test Kubernetes cluster.",
         chinese="这个文件是测试参与者 09 的五秒原始肌电，先静息再握拳。我来点 Run。现在由浏览器直接运行我们训练好的森林，和接口加载的是同一个模型文件。每个窗口变成 24 个特征，标准化后经过 100 棵树；置信度低于 0.75 时输出“未知”。31 个有标签的窗口全部判对，而且每个窗口都与接口的返回一致。在背后，每次推送都会运行测试、对 Docker 镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
     ),
@@ -268,7 +268,7 @@ SLIDE_TEXT = [
     ),
     # 26
     SlideText(
-        detail="结束页给出四个入口：GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（GitHub Actions 的 ci-cd.yml 运行记录）、实时运行模型（网页实验台“模拟”视图）。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 CI/CD 工作流或预开的 Swagger；问“模型是不是真的在跑”时打开“模拟”视图，现场换手势看森林实时给出概率。七秒内完成致谢，给问答留足两分钟。",
+        detail="结束页给出四个入口：GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（GitHub Actions 的 ci-cd.yml 运行记录）、模型演示页（model.html）。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 CI/CD 工作流；问“模型能不能用、怎么调用”时打开模型演示页：本机 Docker 服务在运行时它自动连上 FastAPI，点 Use example → Run inference，现场展示真实请求、逐窗结果、/metrics 监控和模型卡。七秒内完成致谢，给问答留足两分钟。",
         english="Thank you. What would you like to ask?",
         chinese="谢谢大家。各位有什么想问的吗？",
     ),
@@ -328,12 +328,12 @@ SCREEN = {
     22: ["新用户准确率柱图（4 个动作、2 个电极位置），A–E 五种策略：A 他人模型不校准、B 加静息归一化、C 他人 + 本人 1 轮、D 只用本人 1 轮（12 秒）、E 共享协方差 + 本人均值。先读 UCI 35 名真人：不校准 78.4% → 只用本人 1 轮 89.8%（+11.4 个百分点）。",
          "设备系列：S01（真实用户，黄色菱形）+ 由 S01 生成的 5 个模拟用户（只作流程检验，不是参与者）：不校准约 52%、S01 45%；校准一轮后约 90%、84%。建议：先校准再使用。"],
     23: ["预设三张卡（① 输入文件 uci_p09_rest_fist.txt：测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳；② docker build / run / curl 命令；③ 预设 JSON），标题右侧是 ▶ Run（快捷键 R，点按钮不翻页）。点击后浏览器现场对 50 个窗口运行随机森林，三张卡换成真实过程：① 真实波形边扫描边绘制，白框为当前窗口，底部标签条为静息 / 未标注 / 握拳；② 当前窗口与时间、流程四步（200 × 8 采样 → 24 特征 → 标准化 → 100 棵树）、6 类概率条与 0.75 虚线、判定和标签对错，最后一行写明“在本浏览器计算、与 API 同一模型文件（SHA-256 99f0fff8…）”，结束时出现“✓ 与 API 返回 50 / 50 个窗口一致”；③ 50 格窗口方阵逐格点亮（颜色 = 预测，✓ = 有标签且判对，? = 拒识为 unknown，虚线框 = 不评分），rest / fist / unknown 占比条与 31/31 计数随之增长，底部一行 JSON。前 3 窗慢放、其余快进，约 7 秒定格为 50 个窗口、rest 0.52 / fist 0.30 / unknown 0.18、31/31，以及本机实测的每窗耗时（约 0.1 ms，随电脑而变）。",
-         "底部流水线动画：GitHub push → GitHub Actions（175 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
+         "底部流水线动画：GitHub push → GitHub Actions（176 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
     24: ["目标对照：上排两张大卡是部分完成——O3 疲劳（柱图：时长 0.526 > 肌电 0.496 > 多数类 0.215）、O6 自制设备（单人实测 85.8%；UCI 35 人 78.4% → 89.8%；5 个模拟用户只作流程检验）。下排已完成目标仅作备查，不念。"],
     25: ["教训 1：多采人比多调参有效——分类器之间只差约 0.02 macro-F1，人与人差几十个百分点；手势 F1 从 1 名训练者 0.56 升到 22 名 0.82（学习曲线）。",
          "教训 2：按人归一化最便宜——4 秒静息让指力 9/9 人优于基线；12 秒手势校准让双通道 78% → 90%。",
          "教训 3：选对基线——对比多数类，疲劳像是解决了；对比运动时长则没有。我们如实报告负面结果。"],
-    26: ["致谢与提问：2 × 2 四个可点击入口——GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（175 项测试 · Docker · Kubernetes）、在浏览器里实时运行模型（网页实验台“模拟”视图）。"],
+    26: ["致谢与提问：2 × 2 四个可点击入口——GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（176 项测试 · Docker · Kubernetes）、模型演示页（FastAPI · 上传记录得到逐窗结果）。"],
 }
 
 # eyebrow and title of each scene in Chinese (the English originals are read from present-deck.js)
@@ -462,18 +462,18 @@ LAYOUT = {
          ("卡 ② 中 · Run 后", "2 · RUN · LIVE IN THIS BROWSER · Window k / 50 · 200 × 8 samples → 24 features → standardise → 100 trees · 6 个概率条 · → rest / fist / unknown · confidence … · label: … ✓", "浏览器现场用随机森林逐窗计算（js/simulation.js 的 inferGesture，模型来自 data/simulator-data.js）；虚线是 0.75 拒识阈值。"),
          ("卡 ② 底部 · Run 后", "computed live in this browser · same model file as the API (SHA-256 99f0fff8…) · ✓ matches the API response in 50 / 50 windows", "浏览器结果与导出时记录的 API 返回逐窗比对（概率误差 < 1e-4、判定相同）。"),
          ("卡 ③ 右 · Run 前 / 后", "3 · OUTPUT · JSON → 3 · OUTPUT · JSON, AS THE API RETURNS IT · One answer per window · rest 52% · fist 30% · unknown 18% · 31 / 31 labelled correct · … ms / window", "Run 后为 50 格窗口方阵（颜色 = 预测，✓ = 判对，? = unknown，虚线框 = 不评分）、占比条和一行 JSON。"),
-         ("底部流水线 · 第 2 步", "BEHIND EVERY PREDICTION · RUNS ON EACH PUSH · GitHub push to main → GitHub Actions 175 tests → Docker build · SHA-256 check · smoke test → Kubernetes test cluster · 2 replicas → Monitoring /health · /metrics", ".github/workflows/ci-cd.yml 每次推送执行的步骤。")],
+         ("底部流水线 · 第 2 步", "BEHIND EVERY PREDICTION · RUNS ON EACH PUSH · GitHub push to main → GitHub Actions 176 tests → Docker build · SHA-256 check · smoke test → Kubernetes test cluster · 2 replicas → Monitoring /health · /metrics", ".github/workflows/ci-cd.yml 每次推送执行的步骤。")],
     24: [("左上卡", "O3 · ◐ PARTIAL · Predict self-rated fatigue · Elapsed time only 0.526 · 4-channel EMG 0.496 · Majority class 0.215", "Beats the majority class, not the clock · 13 people, macro-F1。"),
          ("右上卡", "O6 · ◐ PARTIAL · Validate on our own two-channel device · 85.8%", "4 gestures, dry electrodes, one real user (S01)；REAL PEOPLE · UCI 35 people: 78.4% → 89.8% with 12 s calibration；SIMULATED USERS · 5 simulated users from S01: pipeline check only。"),
-         ("底部条", "MET · FOR REFERENCE · ✓ O1 … ✓ O2 … ✓ O4 … ✓ O5 Deliver an open, reproducible pipeline · 175 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "已完成的四项目标，仅作备查，不念。")],
+         ("底部条", "MET · FOR REFERENCE · ✓ O1 … ✓ O2 … ✓ O4 … ✓ O5 Deliver an open, reproducible pipeline · 176 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "已完成的四项目标，仅作备查，不念。")],
     25: [("第 1 条 · 第 1 步", "1 More people beat more tuning · Classifiers differ by about 0.02 macro-F1; people differ by tens of points. Gesture F1 climbs from 0.56 with 1 training person to 0.82 with 22.", "右侧学习曲线：validation macro-F1 vs training people (log)，横轴 1–22。"),
          ("第 2 条 · 第 2 步", "2 Per-person normalisation is the cheapest gain · 4 s of rest: force beats the baseline for 9 / 9 people. 12 s of gestures: two-channel accuracy 78% → 90%.", "对应第 12、22 页。"),
          ("第 3 条 · 第 3 步", "3 Pick the right baseline · Against \"majority class\" fatigue looked solved; against \"elapsed time\" it is not. We report the negative result.", "对应第 17 页。")],
     26: [("上方小字与大标题", "THANK YOU · Questions?", "致谢与提问。"),
          ("链接 左上", "Code github.com/miemiess/EMG-Insight ↗", "GitHub 仓库。"),
          ("链接 右上", "Web lab miemiess.github.io/EMG-Insight ↗", "网页实验台的项目全览（project.html）。"),
-         ("链接 左下", "CI/CD workflow 175 tests · Docker · Kubernetes ↗", "GitHub Actions 上 ci-cd.yml 的运行记录：测试、构建与冒烟测试镜像、部署到 kind 测试集群。"),
-         ("链接 右下", "Run the model live in the browser ↗", "网页实验台“模拟”视图（index.html#simulation）：选手势后，浏览器用训练好的随机森林实时给出概率；输入是由 UCI 训练窗口模板合成的信号，界面为中文。"),
+         ("链接 左下", "CI/CD workflow 176 tests · Docker · Kubernetes ↗", "GitHub Actions 上 ci-cd.yml 的运行记录：测试、构建与冒烟测试镜像、部署到 kind 测试集群。"),
+         ("链接 右下", "Model demo FastAPI · upload a recording ↗", "模型演示页 model.html（英文）：上传 UCI 记录或用示例，显示请求（curl / Python）、逐窗结果、原始 JSON、/metrics 监控与模型卡。本机 FastAPI 服务在运行时直接调用真实接口（同一页面也在 http://localhost:8000/demo）；没有服务时用同一模型文件在浏览器里计算，并在页面上标明。"),
          ("下方背景", "滚动的肌电波形", "装饰动画。")],
 }
 
@@ -670,11 +670,11 @@ def build_html(scenes) -> str:
       <li><b>为什么不切 Swagger、不请评委操作：</b>退出全屏、等容器、请人上前都费时，一次卡顿就用掉全场约 35 秒余量。</li>
       <li><b>现在的做法：</b>点 Run（或按 R），浏览器用与 API 同一个模型文件（SHA-256 99f0fff8…）现场计算 uci_p09_rest_fist.txt 的 50 个窗口，并与记录的接口返回逐窗比对，屏幕显示 50 / 50 一致，约 7 秒结束。<code>present_api.py</code> 导出输入与接口返回，<code>test_api.py</code> 在 Python 中复算核对。</li>
       <li><b>排练：</b>网址加 <code>?run</code> 进入本页即运行；“↻ Run again”重跑。Run 不翻页，讲完按 → 进入流水线。</li></ul>
-      <h3>开场前准备 · Ma Mingyang</h3><p>在项目根目录构建并启动服务，供问答时演示：</p>
+      <h3>开场前准备 · Ma Mingyang</h3><p>在项目根目录构建并启动服务，供问答时演示（最后一页的 Model demo 会自动连上它）：</p>
       <p><code>docker build -f deploy/api/Dockerfile -t emginsight-api .</code><br><code>docker run --rm -p 8000:8000 emginsight-api</code></p>
-      <p>打开 <code>http://localhost:8000/docs</code>，确认 <code>/health</code> 两个模型均为 true；在 <code>POST /gesture/predict-file</code> 点 Try it out，预选 <code>uci_p09_rest_fist.txt</code>，标签页放在演示页之后。</p></div>
+      <p>打开 <code>http://localhost:8000/demo</code>，状态栏应显示 Connected to the FastAPI service；点 Use example → Run inference 试一次，标签页放在演示页之后。Swagger 在 <code>/docs</code>。</p></div>
       <div><h3>三个计时点</h3><p>{mmss(start_of(11))} 开始指力，{mmss(start_of(19))} 进入原创设备，{mmss(start_of(23))} 进入复现一次预测。超时时，第 14 页只讲分档提升，第 20 页只讲按轮留出，第 25 页只保留最强基线的教训。</p>
-      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang；复现与部署由 Li Ji 补充，必要时切到预开的 Swagger 点 Execute。</p>
+      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang；复现与部署由 Li Ji 补充，必要时切到预开的模型演示页（localhost:8000/demo）点 Run inference。</p>
       <div class="warn">第 23 页的 31/31 只是一段 5 秒短记录；任何时候引用都要同时说出总体结果 77.61%（7 名留出者）。</div></div></div>
       <h3>机器学习追问：不在幻灯片上、提前准备的四个回答</h3>
       <table class="qa"><tr><th style="width:13%">问题</th><th>英文回答</th><th style="width:36%">中文对照</th></tr>{qa}</table></section>
