@@ -1,8 +1,10 @@
 """Speaker guide for the presentation mode: docs/PPT_guide.pdf.
 
-One page per scene: final-step screenshot, speaker, key presses, planned time and transition;
-what appears on screen at each key press; how to explain it; the machine-learning concepts
-it shows; and the English script with a sentence-by-sentence Chinese translation.
+Two pages per scene. Content page: final-step screenshot, the eyebrow and title with a Chinese
+translation, every on-screen element by position (exact on-screen text, what it is, where the
+data comes from) and what appears at each key press. Speaking page: speaker, timing, how to
+explain it, the machine-learning concepts it shows, and the English script with a
+sentence-by-sentence Chinese translation.
 Front pages: timing, course rubric, an assessment of the machine-learning content, and
 on-stage operations. Scene order and titles come from js/present-deck.js; screenshots come
 from present_pdf.py, so run that first.
@@ -87,7 +89,7 @@ ML_COVERAGE = [
     ("拒识与覆盖率取舍", "8、10", "阈值扫描与 100 格图", "已展示"),
     ("域偏移与个人校准", "12、22、25", "静息归一化、12 秒校准", "已展示；讲稿点名“域偏移”"),
     ("学习曲线 / 数据量", "25", "1 → 22 名训练者的 macro-F1", "已展示（只在结论页口述）"),
-    ("模型交付与监控", "23", "Docker、FastAPI、CI/CD、Kubernetes、/metrics", "已展示"),
+    ("模型交付与监控", "23、26", "Docker、FastAPI、CI/CD、Kubernetes、/metrics；浏览器内用同一模型文件实时推理并与 API 逐窗比对", "已展示"),
 ]
 # not on the slides; prepared one-line answers for questions (English, Chinese)
 ML_QA = [
@@ -248,9 +250,9 @@ SLIDE_TEXT = [
     ),
     # 23
     SlideText(
-        detail="本页讲“怎样复现一次预测”：讲者点标题右侧的 Run（或按 R），不切换窗口，也不请评委操作。动画逐窗回放的是同一接口（POST /gesture/predict-file，与 Docker 镜像同一套代码和模型）对这个文件的真实返回，测试保证两者一致；所以要说 replay the real response，不要说浏览器在运行模型。说清两个分母：50 是全部窗口，31 是标签一致、可以评分的窗口；31/31 只是 5 秒短记录，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 仍提前打开，留到问答。",
-        english="This file is five seconds of raw EMG from test participant nine, resting then making a fist. Let me press Run. We replay the real response of our gesture endpoint, window by window. Each window becomes 24 features, is standardised and goes through 100 trees; below 0.75 confidence it answers unknown. All 31 labelled windows are correct. Behind it, every push runs our tests, smoke-tests the Docker image and deploys it to a test Kubernetes cluster.",
-        chinese="这个文件是测试参与者 09 的五秒原始肌电，先静息再握拳。我来点 Run。这里逐窗回放手势接口对它的真实返回。每个窗口变成 24 个特征，标准化后经过 100 棵树；置信度低于 0.75 时输出“未知”。31 个有标签的窗口全部判对。在背后，每次推送都会运行测试、对 Docker 镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
+        detail="本页讲“怎样复现一次预测”：讲者点标题右侧的 Run（或按 R），不切换窗口，也不请评委操作。点下后浏览器现场运行训练好的随机森林：模型文件与 API（POST /gesture/predict-file，Docker 镜像里同一套代码）的 SHA-256 相同，对真实文件的 50 个窗口逐个算特征、标准化、过 100 棵树，并与导出时记录的接口返回逐窗比对，屏幕显示 50 / 50 一致；所以可以说 this browser runs our trained forest。说清两个分母：50 是全部窗口，31 是标签一致、可以评分的窗口；31/31 只是 5 秒短记录，总体跨人六类准确率是 77.61%。第 2 步用一句话带过流水线。Swagger 仍提前打开，留到问答。",
+        english="This file is five seconds of raw EMG from test participant nine, resting then making a fist. Let me press Run. This browser now runs our trained forest on it, the same model file our API serves. Each window becomes 24 features, is standardised and goes through 100 trees; below 0.75 confidence it answers unknown. All 31 labelled windows are correct, and every window matches the API's answer. Behind it, every push runs our tests, smoke-tests the Docker image and deploys it to a test Kubernetes cluster.",
+        chinese="这个文件是测试参与者 09 的五秒原始肌电，先静息再握拳。我来点 Run。现在由浏览器直接运行我们训练好的森林，和接口加载的是同一个模型文件。每个窗口变成 24 个特征，标准化后经过 100 棵树；置信度低于 0.75 时输出“未知”。31 个有标签的窗口全部判对，而且每个窗口都与接口的返回一致。在背后，每次推送都会运行测试、对 Docker 镜像做冒烟测试，并部署到 Kubernetes 测试集群。",
     ),
     # 24
     SlideText(
@@ -266,7 +268,7 @@ SLIDE_TEXT = [
     ),
     # 26
     SlideText(
-        detail="结束页给出仓库、项目全览和自动化记录三个入口。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 Actions 记录或预开的 Swagger。七秒内完成致谢，给问答留足两分钟。",
+        detail="结束页给出四个入口：GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（GitHub Actions 的 ci-cd.yml 运行记录）、实时运行模型（网页实验台“模拟”视图）。先停在 Questions，等评委说完问题再点相应链接。问算法或结果时从项目全览调图；问部署时打开 CI/CD 工作流或预开的 Swagger；问“模型是不是真的在跑”时打开“模拟”视图，现场换手势看森林实时给出概率。七秒内完成致谢，给问答留足两分钟。",
         english="Thank you. What would you like to ask?",
         chinese="谢谢大家。各位有什么想问的吗？",
     ),
@@ -275,9 +277,9 @@ SLIDE_TEXT = [
 # what appears on screen at each key press (one entry per animation step of the scene)
 SCREEN = {
     1: ["标题页：问题 Can muscle signals reveal what a new user is doing? 下方一行交代范围——经典机器学习、三类任务（手势、指力、疲劳）、只在模型没见过的人上评分，外加一台自制双通道设备；背景是一段滚动的真实肌电。成员姓名留在屏幕上，不逐一念。"],
-    2: ["左侧示意第 1 条：大脑经运动神经元发出指令；右侧出现一个前臂电极的真实记录，静息段平稳。",
-        "第 2 条：肌纤维放电，微小电脉冲传到皮肤，电极记录的是总和；波形在握拳时变成一阵阵大幅波动。",
-        "第 3 条与柱图：用力越大，参与的运动单位越多、放电越快；同一电极 RMS 放松约 15 µV、握紧约 270 µV，约 18 倍。结论句：EMG 反映肌肉用力程度。"],
+    2: ["左侧示意图（大脑 → 运动神经元 → 肌纤维 → 皮肤电极 → 放大器）和第 1 条：大脑经运动神经元发出指令。",
+        "第 2 条：肌纤维放电，微小电脉冲传到皮肤，电极记录的是总和；右上出现一个前臂电极的真实记录，握拳时变成一阵阵大幅波动。",
+        "第 3 条与右下柱图：用力越大，参与的运动单位越多、放电越快；同一电极 RMS 放松 15 µV、握紧 267 µV，约 18 倍。结论句：EMG 反映肌肉用力程度。"],
     3: ["示意页（不是数据）：同一组肌肉在不同情境下留下不同“指纹”。先出现两张卡：哪个手势（不同前臂肌肉参与 → 分类）、多大力（信号随用力增大 → 回归）。",
         "再出现两张卡：多累（疲劳后频谱向低频移动 → 三级自评）、便宜设备（两个电极代替八个）。底部列出我们看的量：幅度、波形变化、频率。"],
     4: ["四张数据卡：UCI 手势 36 人、8 通道、6 类分类；putEMG-Force 44 人、24 通道、10 路回归；Zenodo 疲劳 13 人、4 块肌肉、3 级分类；自制设备 1 名志愿者、2 通道、4 类 LDA。每个点代表一个人。",
@@ -294,8 +296,8 @@ SCREEN = {
         "右上：“未知”阈值扫描——阈值越高，被回答的真实手势越少、被接受部分越准；按含“未知”的 macro-F1 选 0.75。",
         "右下：贪心通道选择——每次加入让验证分数提升最多的通道：2 路 0.58、4 路 0.76、8 路 0.82。到这里配置才冻结，测试者仍未使用。"],
     9: ["冻结模型首次处理留出参与者 09：左侧 8 通道肌电滚动，绿框是当前窗口；中间是 6 类概率条；右侧两只手——TRUE 跟随记录标签，PREDICTED 跟随模型。与网页实验台的回放一致，是“模型演示”评分项的主要证据。"],
-    10: ["左：留出者混淆矩阵（行 = 真实动作），高亮格为 89 个桡偏窗口被判成伸腕。",
-         "中：测试 macro-F1 0.773 对多数类 0.049；逐人哑铃图显示 7 人都高于基线，但人与人差距大。",
+    10: ["左：留出者混淆矩阵（行 = 真实动作），高亮格为 89 个桡偏窗口被判成伸腕；中上：测试 macro-F1 0.773 对多数类 0.049。",
+         "中下：逐人哑铃图显示 7 人都高于基线，但人与人差距大。",
          "右：100 格图——阈值 0.75 下，每 100 个已知手势窗口约 55 个接受且正确、4 个接受但错、41 个回答“未知”；接受部分 93.6% 正确。"],
     11: ["参与者 46 的一个 200 ms 窗口（1024 个采样点）沿五步流水线：EMG 的 RMS/MAV/WL → 除以本人开头 4 秒静息并取对数 → 用训练者 μ、σ 标准化 → 随机森林（24 通道 × 3 = 72 个输入，100 棵树）→ 平滑。",
          "右侧：这一窗的 10 路力输出与实测对比；下方 FORCE_7 曲线对比森林原始输出与最近 5 窗平均——更稳，但峰值会被削弱。"],
@@ -321,17 +323,158 @@ SCREEN = {
          "LDA 拟合：每类一个均值 + 所有类共享的协方差，判别函数 δk(x) 最大者胜，得到直线边界；毫秒级训练、需要的数据少。",
          "第 5 轮作测试，红圈是错判；2 个特征时约 70%，6 个特征、五轮轮流留出得到 85.8%。"],
     21: ["S01 四类混淆矩阵（留一轮交叉验证，734 个窗口），总体 85.8%，干电极；屈腕最难。",
-         "静息噪声对比（对数刻度）：掌侧 CH1 58.7 µV、背侧 CH2 3.3 µV，约 18 倍，并混入约 76 次/分的心电尖峰，屈腕召回只有 59%。",
-         "哪个通道带信息：只用背侧 86.9%。结论卡：瓶颈在电极而不在模型；下一步凝胶电极、皮肤处理、焊接线缆、更多志愿者。"],
-    22: ["新用户准确率柱图（4 个动作、2 个电极位置），A–F 六种策略：A 他人模型不校准、B 加静息校准、C 他人 + 本人 1 轮、D 只用本人 1 轮、E 共享协方差 + 本人均值、F 本人 4 轮。先读 UCI 35 名真人：不校准 78.4% → 本人 1 轮约 90%。",
+         "静息噪声对比（对数刻度）：掌侧 CH1 58.7 µV、背侧 CH2 3.3 µV，约 18 倍，并混入约 76 次/分的心电尖峰，屈腕召回只有 59%；同时出现通道消融：两路 85.8%、只用背侧 86.9%、只用掌侧 62.5%。",
+         "结论卡：瓶颈在电极而不在模型；下一步凝胶电极、皮肤处理、焊接线缆、更多志愿者。"],
+    22: ["新用户准确率柱图（4 个动作、2 个电极位置），A–E 五种策略：A 他人模型不校准、B 加静息归一化、C 他人 + 本人 1 轮、D 只用本人 1 轮（12 秒）、E 共享协方差 + 本人均值。先读 UCI 35 名真人：不校准 78.4% → 只用本人 1 轮 89.8%（+11.4 个百分点）。",
          "设备系列：S01（真实用户，黄色菱形）+ 由 S01 生成的 5 个模拟用户（只作流程检验，不是参与者）：不校准约 52%、S01 45%；校准一轮后约 90%、84%。建议：先校准再使用。"],
-    23: ["预设三张卡（① 输入文件 uci_p09_rest_fist.txt：测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳；② docker build / run / curl 命令；③ 预设 JSON），标题右侧是 ▶ Run（快捷键 R，点按钮不翻页）。点击后三张卡换成实时内容：① 真实波形边扫描边绘制，白框为当前窗口，底部标签条为静息 / 未标注 / 握拳；② 当前窗口与时间、流程四步（200 × 8 采样 → 24 特征 → 标准化 → 100 棵树）、6 类概率条与 0.75 虚线、判定和标签对错；③ 50 格窗口方阵逐格点亮（颜色 = 预测，✓ = 有标签且判对，? = 拒识为 unknown，虚线框 = 不评分），rest / fist / unknown 占比条与 31/31 计数随之增长，底部一行 JSON。前 3 窗慢放、其余快进，约 7 秒定格为 50 个窗口、rest 0.52 / fist 0.30 / unknown 0.18、31/31、0.13 ms/窗。",
-         "底部流水线动画：GitHub push → GitHub Actions（172 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
+    23: ["预设三张卡（① 输入文件 uci_p09_rest_fist.txt：测试参与者 09 的 5 秒 8 通道原始肌电，未参与训练，静息 → 握拳；② docker build / run / curl 命令；③ 预设 JSON），标题右侧是 ▶ Run（快捷键 R，点按钮不翻页）。点击后浏览器现场对 50 个窗口运行随机森林，三张卡换成真实过程：① 真实波形边扫描边绘制，白框为当前窗口，底部标签条为静息 / 未标注 / 握拳；② 当前窗口与时间、流程四步（200 × 8 采样 → 24 特征 → 标准化 → 100 棵树）、6 类概率条与 0.75 虚线、判定和标签对错，最后一行写明“在本浏览器计算、与 API 同一模型文件（SHA-256 99f0fff8…）”，结束时出现“✓ 与 API 返回 50 / 50 个窗口一致”；③ 50 格窗口方阵逐格点亮（颜色 = 预测，✓ = 有标签且判对，? = 拒识为 unknown，虚线框 = 不评分），rest / fist / unknown 占比条与 31/31 计数随之增长，底部一行 JSON。前 3 窗慢放、其余快进，约 7 秒定格为 50 个窗口、rest 0.52 / fist 0.30 / unknown 0.18、31/31，以及本机实测的每窗耗时（约 0.1 ms，随电脑而变）。",
+         "底部流水线动画：GitHub push → GitHub Actions（175 项测试）→ Docker（构建、SHA-256 校验、冒烟测试）→ Kubernetes 测试集群（2 副本）→ 监控 /health、/metrics。"],
     24: ["目标对照：上排两张大卡是部分完成——O3 疲劳（柱图：时长 0.526 > 肌电 0.496 > 多数类 0.215）、O6 自制设备（单人实测 85.8%；UCI 35 人 78.4% → 89.8%；5 个模拟用户只作流程检验）。下排已完成目标仅作备查，不念。"],
     25: ["教训 1：多采人比多调参有效——分类器之间只差约 0.02 macro-F1，人与人差几十个百分点；手势 F1 从 1 名训练者 0.56 升到 22 名 0.82（学习曲线）。",
          "教训 2：按人归一化最便宜——4 秒静息让指力 9/9 人优于基线；12 秒手势校准让双通道 78% → 90%。",
          "教训 3：选对基线——对比多数类，疲劳像是解决了；对比运动时长则没有。我们如实报告负面结果。"],
-    26: ["致谢与提问：三个可点击入口——GitHub 仓库、网页实验台（项目全览）、172 项测试 / 5 个 Docker 镜像 / CI/CD 记录。"],
+    26: ["致谢与提问：2 × 2 四个可点击入口——GitHub 仓库、网页实验台（项目全览）、CI/CD 工作流（175 项测试 · Docker · Kubernetes）、在浏览器里实时运行模型（网页实验台“模拟”视图）。"],
+}
+
+# eyebrow and title of each scene in Chinese (the English originals are read from present-deck.js)
+TITLE_ZH = {
+    1: ("61.501 可投入生产的机器学习 · 第 12 组 · AI 向善", "肌肉信号能看出一个新用户在做什么吗？"),
+    2: ("引言 · 表面肌电", "什么是肌电（EMG）？"),
+    3: ("思路 · 同样的肌肉，不同的情境 · 示意图", "每种情境都留下自己的“指纹”"),
+    4: ("数据", "三个公开数据集，加一台我们自己的设备"),
+    5: ("AI 向善 · 这项工作为什么重要", "社会价值：自理、无障碍、康复"),
+    6: ("流水线 · src/emginsight 代码包", "一条流水线，所有任务共用"),
+    7: ("任务 C · 手势 · ① 训练 · 一个验证窗口 · 参与者 18", "随机森林怎样认出握拳"),
+    8: ("任务 C · 手势 · ② 选择 · 只用 7 名验证者", "选择：模型、阈值、通道"),
+    9: ("任务 C · 手势 · ③ 输出 · 冻结模型 · 留出参与者 09", "冻结的模型，一次处理一个窗口"),
+    10: ("任务 C · 手势 · ③ 输出 · 留出参与者", "手势识别在 7 名留出用户上达到 0.773 宏平均 F1"),
+    11: ("任务 D · 指力 · ① 训练 · 一个 200 ms 窗口怎样变成十路力 · 参与者 46", "输入一个窗口，输出十路力"),
+    12: ("任务 D · 指力 · ② 选择 · 在 9 名验证者上比较 72 个候选", "四秒静息改善了指力估计"),
+    13: ("任务 D · 指力 · ③ 输出 · 9 名留出参与者", "指力：时机对了，峰值偏低"),
+    14: ("任务 D · 指力 · 误差分析 · 9 名留出者", "误差在哪里，以及一个更好的问题"),
+    15: ("任务 E · 疲劳 · ① 训练 · 特征与模型 · 参与者 10 · 第 11 次试验 · 三角肌后束", "从频率漂移到疲劳等级"),
+    16: ("任务 E · 疲劳 · ② 选择 · 先用验证者，再做嵌套交叉验证", "先选型，再让每个人都被测试一次"),
+    17: ("任务 E · 疲劳 · ③ 输出 · 嵌套 4 折交叉验证 · 13 人", "如实报告的负面结果：计时器仍然更好"),
+    18: ("任务 E · 疲劳 · 误差分析 · 嵌套 4 折 · 13 人", "失败在哪里：过渡期"),
+    19: ("任务 G · 设备 · 硬件与电极位置", "我们做了一台双通道肌电设备"),
+    20: ("任务 G · 设备 · 训练 · 设备模型怎样学习 · 留一轮验证", "LDA 怎样学习：各类均值 + 一个共享的形状"),
+    21: ("任务 G · 设备 · 输出 · 第一次真实记录 · 一名组员", "干电极、四个动作，准确率 85.8%"),
+    22: ("任务 G · 让模型适应一个新的人", "12 秒校准换来 11 个百分点"),
+    23: ("MLOps · 一次预测，从头到尾", "怎样复现一次预测"),
+    24: ("我们完成了吗？· 完整表格见报告", "两项目标部分完成"),
+    25: ("我们学到了什么", "三条教训"),
+    26: ("谢谢", "提问环节"),
+}
+
+# every on-screen element, top-left to bottom-right: (position · key press, exact on-screen text, what it is / data source)
+LAYOUT = {
+    1: [("上方小字", "61.501 PRODUCTION READY ML · GROUP 12 · AI FOR SOCIAL GOOD", "课程编号、组号、课程主题。"),
+        ("中部大标题", "Can muscle signals reveal what a new user is doing?", "全场的研究问题；关键词是 new user。"),
+        ("标题下一行", "Classic machine learning on surface EMG — gestures, finger force, fatigue — scored only on people the model has never seen, plus a two-channel device we built.", "研究范围：经典机器学习、三类任务、只在没见过的人上评分、自制双通道设备。"),
+        ("下方一排名牌", "Ma Mingyang · Han Yuchen · Zhou Ying · Wei Xin · Gao Ruiyan · Li Ji", "六名成员；留在屏幕上，不逐一念。"),
+        ("背景", "滚动的肌电波形", "装饰动画，不读数。")],
+    2: [("左侧大卡 · 第 1 步", "brain → motor neuron → muscle fibres contract → skin electrodes → to amplifier", "示意图（非数据）：从神经指令到皮肤电极的信号路径。"),
+        ("左卡下方编号 · 第 1–3 步", "1 The brain sends a command down a motor neuron / 2 Fibres fire: tiny electrical pulses reach the skin / 3 More effort: more units, faster firing, bigger signal", "每按一次多出一条：发令 → 放电 → 用力越大信号越大。"),
+        ("右上卡 · 第 2 步", "REAL RECORDING · ONE FOREARM ELECTRODE · relaxed / clenched … µV RMS", "UCI 数据中一个前臂电极的真实波形；右上角读数随波形滚动实时变化。"),
+        ("右下卡 · 第 3 步", "SAME ELECTRODE · RMS AMPLITUDE · Relaxed 15 µV · Clenched 267 µV", "同一电极放松与握紧的 RMS 对比柱图。"),
+        ("右下卡结论句 · 第 3 步", "Clenching makes the signal ≈18× larger: EMG tells us how hard a muscle works.", "本页结论：幅度反映用力。")],
+    3: [("第 1 卡（最左）· 第 1 步", "WHICH GESTURE? · Which muscles are working? · Make a fist / Bend the wrist up / Bend the wrist down", "示意图：不同动作用到前臂背侧或掌侧不同肌肉；看的是“哪些肌肉在工作”的模式 → 分类问题。"),
+        ("第 2 卡 · 第 1 步", "HOW MUCH FORCE? · How hard are they working? · gentle squeeze / hard squeeze", "示意图：握得越紧信号越大；看信号大小 → 回归问题。"),
+        ("第 3 卡 · 第 2 步", "HOW TIRED? · Are they getting tired? · fresh: fast wiggles / tired: slower", "示意图（肩部三角肌）：疲劳后放电变慢；看波形快慢（频率）→ 三级自评分类。"),
+        ("第 4 卡（最右）· 第 2 步", "CAN IT LEAVE THE LAB? · Is a cheap device enough? · 2 sensors instead of 8", "示意图：自制板子只有两个传感器（背侧、掌侧）。"),
+        ("每卡底部", "What we look at: …", "各任务实际使用的信号特性：模式、幅度、频率、两路信号。整页都是示意，不是数据。")],
+    4: [("四张数据卡（从左到右）· 第 1 步", "UCI EMG for Gestures · 36 people · TRAIN 22 / VAL 7 / TEST 7 · 8 channels · 6-class classification", "手势数据集；卡顶标签沿用第 3 页的问题 WHICH GESTURE?；每个点是一个人。"),
+        ("第 2 卡 · 第 1 步", "putEMG-Force · 44 people · TRAIN 26 / VAL 9 / TEST 9 · 24 channels · 10-target regression", "指力数据集。"),
+        ("第 3 卡 · 第 1 步", "Zenodo fatigue v2 · 13 people · TRAIN 8 / VAL 3 / TEST 2 · 4 muscles · 3-class classification · then 4-fold CV: everyone tested once", "疲劳数据集；固定划分只用于选型，最终结果来自 4 折交叉验证。"),
+        ("第 4 卡 · 第 1 步", "Our two-channel device · 2 channels · R1–R4 FIT · R5 TESTS · ×5 · 4-class LDA · ESP32-S3 + ADS1292R · 2000 Hz · 1 volunteer · 5 rounds", "自制设备：一名志愿者，5 轮，每轮轮流留出。"),
+        ("卡片下方图例 · 第 2 步", "Train · fit the model / Validation · choose the model / Test · held-out participants, scored at the end", "点按训练 / 验证 / 测试上色。"),
+        ("底部结论 · 第 2 步", "Split by person before cutting windows: a test person never appears in training or in model choice.", "防止数据泄漏的原则。")],
+    5: [("五张卡（从左到右）· 第 1 步", "MUSCLE WEAKNESS · Independence in daily life", "中风或重症肌无力后，不靠护理者也能握杯、笔、门把；对应 D 指力、E 疲劳。"),
+        ("第 2 卡", "LIMITED MOBILITY · Access without touch", "小手势开灯、控制轮椅或电脑；对应 C 手势、G 设备。"),
+        ("第 3 卡", "LIMB LOSS · Affordable prosthetics", "轻量模型在便宜单片机上驱动肌电假手；对应 C、D。"),
+        ("第 4 卡", "REHABILITATION · Recovery measured at home", "两次门诊之间在家测量进展，农村与低收入患者不被落下；对应 D、G。"),
+        ("第 5 卡", "WORK & SPORT · Prevention before injury", "及早发现疲劳与错误姿势，预防劳损；对应 E、G。"),
+        ("底部 · 第 2 步", "Our contribution is not a product but evidence and open tools: …", "本组贡献：证据与开放工具，不是产品。卡底字母：C 手势、D 指力、E 疲劳、G 设备。")],
+    6: [("上排七个阶段 · 第 1 步", "01 Raw records → 02 Split by person → 03 Windows → 04 Features → 05 Model search → 06 Test → 07 Share", "端到端流程；每格下有一行小字（如 grouped · no leakage、RMS · MAV · WL per channel、LR · kNN · RF · Ridge · ExtraTrees、model card · Docker · web）。"),
+        ("中排模块图 · 第 2 步", "reading.py · signal.bandpass · common.splitting · windowing.py · features · models (Standardizer · Logistic · KNN · Ridge) · scikit-learn (RandomForest · ExtraTrees) · Majority · Mean baseline · common.artifacts (save / load + SHA-256)", "每个阶段对应的代码模块，来自 src/emginsight。"),
+        ("中排图例 · 第 2 步", "Shared module · written once, used by several tasks / Written per dataset, or taken from scikit-learn", "绿色 = 共用模块；灰色 = 各数据集自写或直接用 scikit-learn。"),
+        ("下方矩阵卡 · 第 3 步", "HOW EACH TASK REUSED THE PIPELINE · ● SHARED MODULE · ○ OWN CODE · C gesture 5 / 7 · D force 6 / 7 · E fatigue 3 / 7 · G device 2 / 7", "每个任务在 7 个阶段里复用了几个共用模块。")],
+    7: [("左卡 · 第 1 步", "1 · RAW WINDOW · 8 CHANNELS × 200 SAMPLES · CH1–CH8", "验证参与者 18 的一个真实握拳窗口，8 通道同一刻度。"),
+        ("左卡底部公式", "RMS √(Σx²/N) energy · MAV Σ|x|/N amplitude · WL Σ|Δx| complexity", "三个时域特征的定义。"),
+        ("中卡 · 第 2 步", "2 · 24 FEATURES · STANDARDISED Z · 8 行 × RMS / MAV / WL（如 CH7 1.51 / 1.53 / 1.67）", "这一窗的 24 个标准化特征，颜色表示高于或低于训练均值。"),
+        ("中卡底部", "z = (x − μtrain) / σtrain · μ and σ come from training people", "标准化公式；μ、σ 只来自 22 名训练者。"),
+        ("右卡 · 第 3 步", "3 · RANDOM FOREST · TRAINED ON 22 PEOPLE · 1 OF 100 TREES · CH8 RMS ≤ -0.83? z = -0.13 → right …", "100 棵树中的一棵，高亮这一窗走过的判断路径；全森林平均后握拳约 98%。")],
+    8: [("左卡 · 第 1 步", "12 CANDIDATES = 3 MODELS × 2 SETTINGS × 2 FEATURE SETS · VALIDATION MACRO-F1 · selected: random forest · 0.822", "纵轴 0.76–0.84；三列 Logistic regression / kNN / Random forest，每点一个候选。数据来自 results/ 中的验证结果。"),
+        ("右上卡 · 第 2 步", "\"UNKNOWN\" THRESHOLD · VALIDATION · 0.75 = best macro-F1", "横轴阈值 0.3–0.95；三条曲线：Accuracy of accepted、Real gestures answered、Macro-F1 incl. unknown。"),
+        ("右下卡 · 第 3 步", "GREEDY CHANNEL SELECTION · VALIDATION MACRO-F1 · 1 channel 0.436 · 2 channels 0.578 · 4 channels 0.758 · 8 channels 0.822", "贪心逐个加入通道后的验证分数。")],
+    9: [("左大卡", "8-CHANNEL FOREARM EMG · LIVE REPLAY", "留出参与者 09 的 8 通道真实肌电滚动，框出当前 200 点窗口。"),
+        ("右卡上部", "RANDOM FOREST · 6 CLASS PROBABILITIES · Rest / Fist / Wrist flexion / Wrist extension / Radial deviation / Ulnar deviation", "当前窗口 6 类概率条。概率是导出时冻结模型逐窗算好的结果，本页按时间回放（实时计算见第 23 页）。"),
+        ("右卡中部", "TRUE · label · PREDICTED · model", "两只 3D 手：左为记录的标签，右为模型预测。"),
+        ("右卡底部", "200-sample window → 24 features → standardise → random forest → 6 probabilities", "每窗的推理步骤。")],
+    10: [("左卡 · 第 1 步", "HELD-OUT CONFUSION · ROWS = TRUTH · 89 radial deviation windows read as wrist extension", "7 名留出者的 6×6 混淆矩阵（Rest 420 窗全对；桡偏行伸腕列 89 被高亮）。"),
+         ("中上卡 · 第 1 步", "TEST MACRO-F1 · 7 UNSEEN PEOPLE · Random forest 0.773 · Majority class 0.049", "测试分数与多数类基线。"),
+         ("中下卡 · 第 2 步", "PER PERSON · MODEL VS MAJORITY BASELINE · Person 02 / 03 / 09 / 12 / 14 / 15 / 35", "逐人哑铃图，横轴 0–1。"),
+         ("右卡 · 第 3 步", "WITH THE 0.75 \"UNKNOWN\" THRESHOLD · 55 accepted and correct · 4 accepted but wrong · 41 answered “unknown” · Accepted ≈ 59 · of these, 93.6% correct", "100 格图：每 100 个已知手势窗口的去向。")],
+    11: [("上排五步 · 第 1 步", "1 · EMG_1 WINDOW RMS 34.6 · MAV 27.6 · WL 2893 → 2 · ÷ OWN REST, LOG 0.88 · 0.88 · 0.65 → 3 · STANDARDISE z 2.64 · 2.71 · 1.93 → 4 · RANDOM FOREST FORCE_7 = 251 → 5 · SMOOTH FORCE_7 = 259 · measured 357", "参与者 46 一个 200 ms（1024 点）窗口第 1 通道的数值走完五步；静息参考 14.3 · 11.5 · 1507；24 ch × 3 = 72 inputs · 100 trees。"),
+         ("右卡 · 第 1 步", "4 · FOREST OUTPUT FOR THIS WINDOW · 10 SENSORS · F1–F10 · bar = forest · line = measured", "这一窗 10 路力的预测（柱）与实测（线）。"),
+         ("左下卡 · 第 2 步", "5 · FORCE_7 · RAW FOREST OUTPUT VS MEAN OF LAST 5 WINDOWS · Measured / Raw forest output / 5-window mean", "平滑效果：更稳，但峰值被削弱；“← these 5 windows are averaged”。")],
+    12: [("左卡 · 第 1 步", "72 = 3 SCALES × 2 FEATURE SETS × 4 MODELS × 3 SMOOTHING · VALIDATION RMSE (LOWER IS BETTER) · selected · 71.7", "纵轴 70–86；横轴 no smoothing / mean of 3 / mean of 5；六条线 raw、log、log ÷ rest 各配 forest / ridge。"),
+         ("右上卡 · 第 2 步", "VALIDATION RMSE · STEP BY STEP · Raw features 79.4 → + ÷ own rest 73.9 → + 5-window mean 71.7", "逐步改进阶梯。"),
+         ("右中卡 · 第 2 步", "FROZEN CONFIGURATION · Features ÷ the first 4 s of rest, log · RMS + MAV + WL · random forest, 100 trees · mean of the last 5 windows", "冻结后用于测试的配置。")],
+    13: [("左大卡 · 第 1 步", "ONE PRESS · TEST PARTICIPANT 46 (MEDIAN OF THE 9) · SENSOR FORCE_7 · PUTEMG UNITS · peak 26% too low", "上方整段测试记录缩略图（whole test recording · zoomed press →）；主图三条线 Training mean / Measured / Predicted，纵轴 0–300，横轴 1–7 s。"),
+         ("右上卡 · 第 2 步", "TEST RMSE · 9 HELD-OUT PEOPLE · LOWER IS BETTER · 73.2 vs 83.5 for always predicting the training mean", "测试误差与训练均值基线，单位是 putEMG 原始单位（不是牛顿）。"),
+         ("右下卡 · 第 3 步", "PER PERSON · 9 / 9 people improved over the baseline", "逐人对比。")],
+    14: [("左卡 · 第 1 步", "TEST R² PER FORCE SENSOR · TRAINING-MEAN BASELINE ≈ 0 · F1 0.03 · F2 0.17 · F3 0.12 · F4 0.05 · F5 0.14 · F6 0.13 · F7 0.45 · F8 0.47 · F9 0.45 · F10 0.36", "逐传感器 R² 柱图，分组标注 FORCE_7–10 · tracked / FORCE_1–6 · barely tracked。"),
+         ("右上卡 · 第 2 步", "SAME FEATURES, 3 LEVELS · REST · LIGHT · HEAVY · TEST MACRO-F1 · Classifier on levels 0.511 · Regression → levels 0.376 · Majority class 0.230", "任务重构后的三档分类结果。"),
+         ("右下卡 · 第 2 步", "REFRAMING THE TASK · Regression shrinks towards the mean and misses “heavy”. … 0.376 → 0.511.", "为什么改成分类。")],
+    15: [("左大卡（随步骤叠加）", "Median freq. Hz · one dot = 4 s · first 10 s = own baseline · -18 Hz", "参与者 10 第 11 次试验、三角肌后束的中位频率散点（50–70 Hz），Single window 与 30 s causal average 两种显示。"),
+         ("左卡中下部", "Probability · logistic regression · Self-rating / Per window / Cumulative max · Not tired / Transition / Tired", "模型概率带与三条时间条（0–120 s）；注：one window flips back to “not tired”; the cumulative max keeps “tired”。"),
+         ("右 1 · 第 1 步", "1 · FEATURES · 4 S WINDOWS, 2 S STEP · log RMS · log MAV · log WL · mean & median frequency", "每块肌肉 5 个特征；疲劳使功率移向低频。"),
+         ("右 2 · 第 2 步", "2 · PER-PERSON BASELINE · PAST ONLY · 5 features × 3 versions × 4 muscles = 60", "30 s 因果平均、减去本场前 10 s、30 s 趋势。"),
+         ("右 3 · 第 3 步", "3 · CLASSIFIER + TIME CONSTRAINT · Standardise → class-balanced logistic regression → 3 probabilities → cumulative max", "单调约束：这些试验里记录的自评从未下降。")],
+    16: [("左卡 · 第 1 步", "9 CANDIDATES · FIXED SPLIT 8 / 3 / 2 · VALIDATION MACRO-F1", "三组输入 × 三个模型（Logistic regression / Extra trees · leaf 20 / leaf 5）：4 muscles · EMG only 0.474 / 0.466 / 0.457（→ our EMG model）；1 prime-mover muscle 0.492 / 0.470 / 0.449；4 muscles + elapsed time 0.545 / 0.520 / 0.512。"),
+         ("右卡 · 第 2 步", "NESTED 4-FOLD CV · 13 PEOPLE · EACH TESTED EXACTLY ONCE · Fold 1–4 · inner pick: …", "四行 13 格：每折外层测试者、内层验证者与训练者；每行右侧写该折内层选出的模型。")],
+    17: [("上卡 · 第 1 步", "ALL 13 PEOPLE · FOUR-FOLD CROSS-VALIDATION · MACRO-F1 · Elapsed time only 0.526 · 4-channel EMG 0.496 · Majority class 0.215", "总体对照。"),
+         ("上卡右侧文字 · 第 1 步", "Second design: EMG 0.388 → 0.496. Without the time baseline, this would have looked like a success.", "改版前后的肌电模型分数。"),
+         ("下卡 · 第 2 步", "ONE TRIAL CAN DIFFER · PARTICIPANT 10 · TRIAL 11 · ONE BAR = ONE 4-SECOND WINDOW · Self-rating / EMG model / Time only", "单场三条时间带，颜色 Not tired / Transition / Tired。")],
+    18: [("左卡 · 第 1 步", "4-CHANNEL EMG · CONFUSION MATRIX · ROWS = SELF-RATING · 23,010 WINDOWS", "3×3 矩阵：Not tired 4434 / 1810 / 1443；Transition 2069 / 1786 / 4111；Tired 544 / 1192 / 5621。"),
+         ("左卡底部", "Transition recall 22% · 52% of transition windows already called tired · Recall · not tired 58% …", "逐类召回率。"),
+         ("右卡 · 第 2 步", "PER PERSON · MACRO-F1 · GREY = ELAPSED TIME ONLY · DOT = EMG MODEL · Participant 1–13", "逐人哑铃图，横轴 0.30–0.70；只有 4 / 13 人肌电胜过时长。")],
+    19: [("左大框 · 第 1 步", "LIVE DEMO · Fist · both channels burst on the laptop", "预先录制的视频（demo-fist.mp4、demo-extension.mp4），不是现场采集。"),
+         ("右上卡 · 第 1 步", "HARDWARE · 2 forearm electrodes → ADS1292R · 24-bit → ESP32-S3 · dual core → USB + CRC → PySide6 app", "硬件链路。"),
+         ("右上卡下部", "2000 samples/s · lead-off detection · 2 of 324,841 samples lost · Guided recording: placement checklist → signal check → 5 rounds × 4 gestures with audio cues → instant score.", "采样率、导联脱落检测、丢包统计与上位机引导采集流程。"),
+         ("右下卡 · 第 2 步", "WHERE DO TWO ELECTRODES GO? · UCI, 28 PAIRS · 8 channels 98.5% · 0° + 135° (ours) 89.8% · Adjacent 0° + 45° 86.5% · Worst pair 77.2%", "在 UCI 公开数据上比较 28 种两电极组合。")],
+    20: [("左卡（随步骤变化）", "S01 · X: CH1 PALMAR · Y: CH2 DORSAL · RMS IN MICROVOLTS, LOG SCALE", "S01 窗口散点，四色 Rest / Fist / Wrist flexion / Wrist extension；第 2 步出现 μ 类中心与直线边界，第 3 步红圈标出 Misclassified。"),
+         ("右 1 · 第 1 步", "1 · TRAIN · ROUNDS 1–4 · Each 200 ms window → 2 numbers: log RMS of each channel. 588 training windows.", "训练数据。"),
+         ("右 2 · 第 2 步", "2 · FIT · MEANS + SHARED COVARIANCE · δk(x) = xᵀΣ⁻¹μk − ½ μkᵀΣ⁻¹μk + log πk · Largest δ wins → straight boundaries.", "LDA 判别函数。"),
+         ("右 3 · 第 3 步", "3 · TEST · HELD-OUT ROUND 5 · Round 5, 2 features: 62.3% · All 5 rounds: 69.9% with 2 features → 85.8% with all 6.", "测试结果；正式分数用 6 个特征、五轮轮流留出。")],
+    21: [("左卡 · 第 1 步", "LDA · LEAVE-ONE-ROUND-OUT CV · 734 WINDOWS", "4×4 混淆矩阵：Rest 185 全对；Fist 157 对、26 判成屈腕；Wrist flexion 109 对、36 判成握拳、39 判成伸腕；Wrist extension 179 对、3 判成握拳。"),
+         ("右上卡 · 第 2 步", "RESTING NOISE · µV (LOG SCALE) · CH1 palmar 58.7 µV · CH2 dorsal 3.3 µV · Palmar channel: 18× noisier + ECG spikes at ~76 bpm → flexion recall only 59%.", "两路静息噪声对比。"),
+         ("右中卡 · 第 2 步", "WHICH CHANNEL CARRIES THE SIGNAL? · Both channels 85.8% · Dorsal CH2 only 86.9% · Palmar CH1 only 62.5%", "通道消融。"),
+         ("右下卡 · 第 3 步", "LESSON · The bottleneck is the electrode, not the model · Next: gel electrodes, skin preparation, soldered wiring, more volunteers.", "结论与下一步。")],
+    22: [("整页柱图 · 第 1 步", "ACCURACY FOR A NEW PERSON · 4 GESTURES · 2 ELECTRODE POSITIONS · A Others' model, no calibration · B + rest normalisation · C Others + own round · D Own round only (12 s) · E Shared covariance + own means", "五种策略各三个值：UCI 35 人 / 设备 6 人平均 / S01 本人 —— A 78.4 / 52.3 / 45.5，B 73.2 / 48.8 / 48.9，C 86.1 / 70.6 / 72.4，D 89.8 / 90.5 / 83.7，E 90.6 / 85.3 / 79.1。"),
+         ("柱图标注 · 第 1 步", "+11.4 points with ~12 s of the new person's data", "UCI 系列 A → D：78.4 → 89.8。"),
+         ("图例 · 第 1–2 步", "UCI · 35 real people / Our device · S01 (real) + 5 simulated users from S01 (pipeline check only, not participants) / S01, the real user, as the new person", "第 2 步才出现设备系列（灰）与 S01 黄色菱形；必须说明 5 个是模拟用户。")],
+    23: [("标题右侧按钮", "▶ Run  R", "点击或按 R 开始；点按钮不翻页；结束后变成 ↻ Run again。"),
+         ("卡 ① 左 · Run 前", "1 · INPUT FILE · uci_p09_rest_fist.txt · 5 s of raw EMG · 8 channels · test participant 09, never used in training · rest → fist", "文件前几行预览（time ch1 … ch8 class），路径 deploy/api/examples/。"),
+         ("卡 ① 左 · Run 后", "1 · INPUT · THE REAL FILE · 5,144 rows × 8 channels · label: rest · unlabelled · fist", "同一文件的真实波形逐窗扫描，白框为当前窗口，底部为标签条。"),
+         ("卡 ② 中 · Run 前", "2 · RUN · Docker image + one request · docker build … / docker run -p 8000:8000 … / curl -F file=@uci_p09_rest_fist.txt localhost:8000/gesture/predict-file", "在自己电脑上复现的三条命令。"),
+         ("卡 ② 中 · Run 后", "2 · RUN · LIVE IN THIS BROWSER · Window k / 50 · 200 × 8 samples → 24 features → standardise → 100 trees · 6 个概率条 · → rest / fist / unknown · confidence … · label: … ✓", "浏览器现场用随机森林逐窗计算（js/simulation.js 的 inferGesture，模型来自 data/simulator-data.js）；虚线是 0.75 拒识阈值。"),
+         ("卡 ② 底部 · Run 后", "computed live in this browser · same model file as the API (SHA-256 99f0fff8…) · ✓ matches the API response in 50 / 50 windows", "浏览器结果与导出时记录的 API 返回逐窗比对（概率误差 < 1e-4、判定相同）。"),
+         ("卡 ③ 右 · Run 前 / 后", "3 · OUTPUT · JSON → 3 · OUTPUT · JSON, AS THE API RETURNS IT · One answer per window · rest 52% · fist 30% · unknown 18% · 31 / 31 labelled correct · … ms / window", "Run 后为 50 格窗口方阵（颜色 = 预测，✓ = 判对，? = unknown，虚线框 = 不评分）、占比条和一行 JSON。"),
+         ("底部流水线 · 第 2 步", "BEHIND EVERY PREDICTION · RUNS ON EACH PUSH · GitHub push to main → GitHub Actions 175 tests → Docker build · SHA-256 check · smoke test → Kubernetes test cluster · 2 replicas → Monitoring /health · /metrics", ".github/workflows/ci-cd.yml 每次推送执行的步骤。")],
+    24: [("左上卡", "O3 · ◐ PARTIAL · Predict self-rated fatigue · Elapsed time only 0.526 · 4-channel EMG 0.496 · Majority class 0.215", "Beats the majority class, not the clock · 13 people, macro-F1。"),
+         ("右上卡", "O6 · ◐ PARTIAL · Validate on our own two-channel device · 85.8%", "4 gestures, dry electrodes, one real user (S01)；REAL PEOPLE · UCI 35 people: 78.4% → 89.8% with 12 s calibration；SIMULATED USERS · 5 simulated users from S01: pipeline check only。"),
+         ("底部条", "MET · FOR REFERENCE · ✓ O1 … ✓ O2 … ✓ O4 … ✓ O5 Deliver an open, reproducible pipeline · 175 tests · FastAPI + Docker · CI/CD to Kubernetes · web lab", "已完成的四项目标，仅作备查，不念。")],
+    25: [("第 1 条 · 第 1 步", "1 More people beat more tuning · Classifiers differ by about 0.02 macro-F1; people differ by tens of points. Gesture F1 climbs from 0.56 with 1 training person to 0.82 with 22.", "右侧学习曲线：validation macro-F1 vs training people (log)，横轴 1–22。"),
+         ("第 2 条 · 第 2 步", "2 Per-person normalisation is the cheapest gain · 4 s of rest: force beats the baseline for 9 / 9 people. 12 s of gestures: two-channel accuracy 78% → 90%.", "对应第 12、22 页。"),
+         ("第 3 条 · 第 3 步", "3 Pick the right baseline · Against \"majority class\" fatigue looked solved; against \"elapsed time\" it is not. We report the negative result.", "对应第 17 页。")],
+    26: [("上方小字与大标题", "THANK YOU · Questions?", "致谢与提问。"),
+         ("链接 左上", "Code github.com/miemiess/EMG-Insight ↗", "GitHub 仓库。"),
+         ("链接 右上", "Web lab miemiess.github.io/EMG-Insight ↗", "网页实验台的项目全览（project.html）。"),
+         ("链接 左下", "CI/CD workflow 175 tests · Docker · Kubernetes ↗", "GitHub Actions 上 ci-cd.yml 的运行记录：测试、构建与冒烟测试镜像、部署到 kind 测试集群。"),
+         ("链接 右下", "Run the model live in the browser ↗", "网页实验台“模拟”视图（index.html#simulation）：选手势后，浏览器用训练好的随机森林实时给出概率；输入是由 UCI 训练窗口模板合成的信号，界面为中文。"),
+         ("下方背景", "滚动的肌电波形", "装饰动画。")],
 }
 
 # machine-learning concepts each scene shows (chips on the page)
@@ -352,7 +495,7 @@ ML = {
     18: ["召回率", "混淆矩阵", "混杂因素"], 19: ["传感器（特征）选择"],
     20: ["LDA", "共享协方差", "留一轮交叉验证", "偏差–方差"],
     21: ["通道消融", "模型对比", "误差来源分析"], 22: ["域偏移", "少量标注校准"],
-    23: ["推理流程：特征 → 标准化 → 森林", "拒识阈值", "模型服务", "容器化", "CI/CD"], 24: ["目标与证据对照"],
+    23: ["推理流程：特征 → 标准化 → 森林", "拒识阈值", "浏览器内实时推理", "与 API 一致性校验", "模型服务", "容器化", "CI/CD"], 24: ["目标与证据对照"],
     25: ["学习曲线", "基线选择"], 26: [],
 }
 
@@ -365,6 +508,13 @@ def split_zh(text: str) -> list[str]:
     return re.findall(r"[^。？！]+[。？！]", text.strip())
 
 
+# eyebrows that the deck fills in from data at run time (as rendered on screen)
+EYEBROW_AT_RUNTIME = {
+    7: "TASK C · GESTURES · 1 TRAIN · ONE VALIDATION WINDOW · PARTICIPANT 18",
+    15: "TASK E · FATIGUE · 1 TRAIN · FEATURES AND MODEL · PARTICIPANT 10 · TRIAL 11 · DELTOID POSTERIOR",
+}
+
+
 def deck():
     """Scenes in order: (chapter, steps, auto seconds, transition, title, English notes)."""
     js = (WEB / "js" / "present-deck.js").read_text("utf-8")
@@ -374,9 +524,12 @@ def deck():
         notes_m = re.search(r"notes: \[(.*?)\],\s*\n\s*html:", body, re.S)
         notes = [json.loads('"' + n + '"') for n in re.findall(r'"((?:[^"\\]|\\.)*)"', notes_m.group(1))] if notes_m else []
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S)
-        title = re.sub(r"<[^>]+>|\$\{[^}]*\}", " ", h1.group(1)) if h1 else m.group(1)
+        ey = re.search(r'<p class="eyebrow"[^>]*>(.*?)</p>', body, re.S)
+        title = re.sub(r"<[^>]+>|\$\{[^}]*\}", "", re.sub(r"<br\s*/?>", " ", h1.group(1))) if h1 else m.group(1)
         out.append({"chapter": m.group(1), "steps": int(m.group(2)), "auto": [int(v) for v in m.group(3).split(",") if v.strip()],
-                    "in": m.group(4) or "glide", "title": re.sub(r"\s+", " ", title).strip(), "notes": notes})
+                    "in": m.group(4) or "glide", "title": re.sub(r"\s+", " ", title).strip(), "notes": notes,
+                    "eyebrow": EYEBROW_AT_RUNTIME.get(len(out) + 1) or
+                    (re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", ey.group(1))).strip().upper() if ey else "")})
     return out
 
 
@@ -425,18 +578,30 @@ def build_html(scenes) -> str:
         nw = len(copy.english.split())
         tags = "".join(f"<span class='rb'>{m}</span>" for m in marks[n])
         trans = "开场" if n == 1 else TR.get(sc["in"], sc["in"])
+        head = (f'<header><span class="no">第 {n} 页 · {SHORT[n - 1]}</span><span class="sp" style="background:{color}">{sp} 号 · {name}</span>'
+                f'<span class="ch">{sc["chapter"]}</span><h2>{html.escape(sc["title"])}</h2></header>')
+        ey_zh, ti_zh = TITLE_ZH[n]
+        inventory = "".join(f"<tr><td>{w}</td><td class='en'>{html.escape(t)}</td><td>{m}</td></tr>" for w, t, m in LAYOUT[n])
         pages.append(f"""
-        <section class="page">
-          <header><span class="no">第 {n} 页 · {SHORT[n - 1]}</span><span class="sp" style="background:{color}">{sp} 号 · {name}</span>
-            <span class="ch">{sc['chapter']}</span><h2>{html.escape(sc['title'])}</h2></header>
-          <div class="body">
-            <div class="left"><img src="{img}"><div class="meta">
+        <section class="page">{head}
+          <div class="inv">
+            <div class="left"><img src="{img}"><p class="cap">最后一步的画面（演示网址 <code>present.html#{n}.{sc['steps']}</code>）</p>
+              <h3>按键顺序：每按一次 → / 空格出现什么</h3><ul class="pts">{screen}</ul></div>
+            <div class="right"><table class="ttl"><tr><th></th><th>屏幕原文</th><th>中文意思</th></tr>
+                <tr><td>小标题</td><td class="en">{html.escape(sc['eyebrow'])}</td><td>{ey_zh}</td></tr>
+                <tr><td>大标题</td><td class="en"><b>{html.escape(sc['title'])}</b></td><td><b>{ti_zh}</b></td></tr></table>
+              <h3>屏幕上的每个部分（从左上到右下）</h3>
+              <table class="lay"><tr><th style="width:17%">位置 · 出现时机</th><th style="width:47%">屏幕原文</th><th>是什么 / 数据从哪来</th></tr>{inventory}</table></div>
+          </div>
+        </section>
+        <section class="page">{head}
+          <div class="talk">
+            <div><div class="meta">
               <span>开讲 <b>{mmss(start_of(n))}</b></span><span>按键 <b>{sc['steps']}</b> 次</span><span>排练时长 <b>{mmss(PAGE_SECONDS[n - 1])}</b></span>
-              <span>讲稿 <b>{nw}</b> 词 · 约 <b>{round(nw / PAGE_SECONDS[n - 1] * 60)}</b> 词/分</span><span>进入方式 <b>{trans}</b></span>
-              <span>跳转 <code>present.html#{n}.1</code></span></div><div class='tags'>{tags}</div>{hand}</div>
-            <div class="right"><h3>本页讲了什么（屏幕内容）</h3><ul class="pts">{screen}</ul>
-              <h3>讲解思路</h3><p class="detail">{copy.detail}</p>
-              <h3>机器学习知识点</h3><div class="chips">{chips or '<span class="muted">—</span>'}</div></div>
+              <span>讲稿 <b>{nw}</b> 词 · 约 <b>{round(nw / PAGE_SECONDS[n - 1] * 60)}</b> 词/分</span><span>进入方式 <b>{trans}</b></span></div>
+              <div class='tags'>{tags}</div>
+              <h3>机器学习知识点</h3><div class="chips">{chips or '<span class="muted">—</span>'}</div>{hand}</div>
+            <div><h3>讲解思路</h3><p class="detail">{copy.detail}</p></div>
           </div>
           <table class="script"><tr><th>现场英文讲稿</th><th>中文对照</th></tr>{lines}</table>
         </section>""")
@@ -464,28 +629,36 @@ def build_html(scenes) -> str:
     .detail{margin:0 0 2.5mm;font-size:8.7pt;line-height:1.5;color:#334155}
     .chips{display:flex;flex-wrap:wrap;gap:1.2mm}.ml{font-size:8.2pt;background:#eef2ff;color:#3730a3;border:.6pt solid #c7d2fe;border-radius:2mm;padding:.3mm 2mm}
     .muted{color:#94a3b8}
-    .script{margin:2.5mm 0 0;font-size:8.8pt;table-layout:fixed}.script td{padding:1.2mm 2.5mm;line-height:1.4}.script th{padding:1.2mm 2.5mm}
+    .inv{display:grid;grid-template-columns:118mm 1fr;gap:5mm;min-height:0}
+    .cap{font-size:7.8pt;color:#64748b;margin:1mm 0 2.5mm}
+    .ttl,.lay{margin:0 0 2.5mm;table-layout:fixed}.ttl td,.ttl th,.lay td,.lay th{padding:1.1mm 2mm;font-size:8.2pt;line-height:1.38}
+    .ttl tr>*:first-child{width:12%;white-space:nowrap}.ttl tr>*:nth-child(2){width:50%}
+    td.en{font-family:"Segoe UI",sans-serif;color:#0f172a}.lay td:first-child{color:#0f766e;font-weight:700}
+    .talk{display:grid;grid-template-columns:1fr 1.35fr;gap:6mm}.talk .detail{font-size:9.2pt;line-height:1.6}
+    .talk h3{margin-top:2mm}.talk .chips{margin-bottom:2mm}
+    .script{margin:3mm 0 0;font-size:9.4pt;table-layout:fixed}.script td{padding:1.6mm 2.5mm;line-height:1.5}.script th{padding:1.2mm 2.5mm}
     .script td:first-child{color:#0f172a}.script td:last-child{color:#475569}
     .tags{margin-top:1.5mm}.rb{display:inline-block;font-size:8pt;background:#ecfdf5;color:#065f46;border:.6pt solid #a7f3d0;border-radius:2mm;padding:.3mm 2mm;margin:0 1.5mm 1.2mm 0}
     .doc h2{font-size:15pt;color:#0f766e;margin:0 0 2mm}.doc h3{margin-top:3mm}.doc td{padding:1.5mm 2.5mm;font-size:8.8pt}.doc ul{margin:0;padding-left:4mm}
     .doc p,.doc li{line-height:1.5;font-size:9.4pt}.nowrap td:nth-child(2){white-space:nowrap}
     .cover td{padding:1.5mm 3mm}.cover table{margin:3mm 0}.cover .keys{margin-top:2mm}.two{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+    .doc .qa td,.doc .qa th{padding:1.1mm 2.5mm}
     .warn{border-left:3pt solid #b91c1c;background:#fef2f2;padding:2mm 3.5mm;font-size:9.2pt}
     .ok{border-left:3pt solid #0f766e;background:#ecfdf5;padding:2mm 3.5mm;font-size:9.2pt}
     """
     cover = f"""
     <section class="page cover"><h1>EMG-Insight · 六人演讲排练指南</h1>
-      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，点 Run 回放一次真实预测并收尾。项目开发贡献见报告附录 B。</p>
+      <p>26 个演示页面，按六个连续章节交接。5 号 Ma Mingyang 主讲原创设备、实测与校准；6 号 Han Yuchen 从第 23 页开始，点 Run 让浏览器现场跑一次真实预测并收尾。项目开发贡献见报告附录 B。</p>
       <table><tr><th>讲者</th><th>演示页</th><th>内容</th><th>上台时间</th><th>用时</th><th>问答优先接题</th></tr>{overview}</table>
       <p><b>总时长 {mmss(elapsed)}</b>　页面讲解 {mmss(sum(PAGE_SECONDS))}，5 次交接各 5 秒。距离 13:00 还留 {LIMIT_SECONDS - elapsed} 秒。之后另有 2:00 问答。</p>
       <div class="keys"><div><b>→ / 空格</b>推进当前页的动画</div><div><b>F</b>全屏</div><div><b>C</b>按实际页码跳转</div><div><b>手动播放</b>本指南给出现场节奏</div></div>
-      <p>每页包含：截图与计时、<b>本页讲了什么</b>（按每次按键出现的内容）、讲解思路、<b>机器学习知识点</b>，以及<b>逐句对照的英文讲稿与中文翻译</b>。讲稿按不超过 {MAX_WPM} 词/分钟编写。翻到每段最后一页，读橙色交接句并递交翻页笔。</p>
+      <p>每个演示页占两页：<b>内容页</b>写明屏幕上到底有什么——截图、小标题与大标题的中英对照、从左上到右下每个部分的屏幕原文与含义、数据来源，以及每按一次键出现的内容；<b>讲法页</b>给出计时、讲解思路、<b>机器学习知识点</b>和<b>逐句对照的英文讲稿与中文翻译</b>。讲稿按不超过 {MAX_WPM} 词/分钟编写。翻到每段最后一页，读橙色交接句并递交翻页笔。</p>
     </section>"""
     course = f"""
     <section class="page doc"><h2>课程要求与展示证据</h2>
       <p>项目展示与 demo 共 13 分钟，问答 2 分钟。老师要求所有成员参与，本组安排六人各有发言。总评技术 50、展示 20、报告 30。</p>
       <div class="two"><div><h3>展示五项各 4 分</h3><table class="nowrap"><tr><th>评分项与判断依据</th><th>分</th><th>演示页</th></tr>{rubric}</table>
-      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页点 Run 逐窗回放接口对真实文件的返回，并展示打包、部署与 CI/CD。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
+      <p>第 9 页让观众读懂测试者回放，第 19 页展示原创采集设备，第 23 页点 Run 让浏览器用与 API 同一个模型文件现场处理真实文件，并展示打包、部署与 CI/CD。介绍外部数据时说出数据集名称；第 21–22 页交代实测者和模拟样本的各自来源。</p></div>
       <div><h3>六项工程要求</h3><table class="nowrap"><tr><th>要求</th><th>位置</th><th>证据</th></tr>{mlops}</table></div></div></section>
     <section class="page doc"><h2>机器学习知识覆盖评估</h2>
       <div class="ok"><b>结论：</b>机器学习内容不缺页面，缺的是“讲出来”。完整流程（问题类型 → 按人划分 → 特征 → 模型 → 验证选型 → 留出测试 → 基线 → 误差分析 → 交付）都在幻灯片上；原讲稿常常只报数值，没有说出调了哪些超参数、指标是什么意思、为什么选这个模型。本版只改讲稿、不加页，因为全场只剩约 35 秒余量。</div>
@@ -494,28 +667,28 @@ def build_html(scenes) -> str:
     <section class="page doc"><h2>现场操作与排练</h2><div class="two"><div>
       <h3>第 23 页：在网页内点 Run，不切 Swagger</h3>
       <ul><li><b>为什么保留这一页：</b>它是课程“Serving / Deployment：FastAPI 轻量演示”和工程要求 d、e、f（打包、部署、CI/CD）在演示中唯一的出处。</li>
-      <li><b>为什么不切 Swagger、不请评委操作：</b>退出全屏、依赖容器运行、请人上前都会吃掉收尾时间；一次卡顿就用掉全场约 35 秒的余量。</li>
-      <li><b>现在的做法：</b>标题右侧的 Run（或按 R）把三张卡换成真实数据：逐窗回放同一接口对 uci_p09_rest_fist.txt 的真实返回，约 7 秒结束。数据由 <code>demo/web/export/present_api.py</code> 导出，<code>tests/serving/test_api.py</code> 每次都与接口重新比对。讲稿说 replay，不说 live inference。</li>
-      <li><b>排练：</b>网址加 <code>?run</code> 会在进入本页时自动运行；按“↻ Run again”可重放。Run 不翻页，讲完再按 → 进入流水线。</li></ul>
+      <li><b>为什么不切 Swagger、不请评委操作：</b>退出全屏、等容器、请人上前都费时，一次卡顿就用掉全场约 35 秒余量。</li>
+      <li><b>现在的做法：</b>点 Run（或按 R），浏览器用与 API 同一个模型文件（SHA-256 99f0fff8…）现场计算 uci_p09_rest_fist.txt 的 50 个窗口，并与记录的接口返回逐窗比对，屏幕显示 50 / 50 一致，约 7 秒结束。<code>present_api.py</code> 导出输入与接口返回，<code>test_api.py</code> 在 Python 中复算核对。</li>
+      <li><b>排练：</b>网址加 <code>?run</code> 进入本页即运行；“↻ Run again”重跑。Run 不翻页，讲完按 → 进入流水线。</li></ul>
       <h3>开场前准备 · Ma Mingyang</h3><p>在项目根目录构建并启动服务，供问答时演示：</p>
       <p><code>docker build -f deploy/api/Dockerfile -t emginsight-api .</code><br><code>docker run --rm -p 8000:8000 emginsight-api</code></p>
-      <p>访问 <code>http://localhost:8000/docs</code>，检查 <code>/health</code> 中 gesture 与 fatigue 均为 true；展开 <code>POST /gesture/predict-file</code>，点 Try it out，预选 <code>deploy/api/examples/uci_p09_rest_fist.txt</code>，放在演示页之后的标签页。</p></div>
+      <p>打开 <code>http://localhost:8000/docs</code>，确认 <code>/health</code> 两个模型均为 true；在 <code>POST /gesture/predict-file</code> 点 Try it out，预选 <code>uci_p09_rest_fist.txt</code>，标签页放在演示页之后。</p></div>
       <div><h3>三个计时点</h3><p>{mmss(start_of(11))} 开始指力，{mmss(start_of(19))} 进入原创设备，{mmss(start_of(23))} 进入复现一次预测。超时时，第 14 页只讲分档提升，第 20 页只讲按轮留出，第 25 页只保留最强基线的教训。</p>
-      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang；复现与部署由 Li Ji 补充，需要时切到预开的 Swagger 点 Execute：先指出 50 个窗口，再指出 31 个可评分窗全部判对，并说明整体跨人六类准确率为 77.61%。</p>
+      <h3>问答 2 分钟</h3><p>由首页“问答优先接题”对应的成员先答：一句结论、一条证据；其他成员按需要补充。Han Yuchen 引入问答。手势交 Gao Ruiyan，指力交 Wei Xin，疲劳交 Li Ji，硬件交 Ma Mingyang；复现与部署由 Li Ji 补充，必要时切到预开的 Swagger 点 Execute。</p>
       <div class="warn">第 23 页的 31/31 只是一段 5 秒短记录；任何时候引用都要同时说出总体结果 77.61%（7 名留出者）。</div></div></div>
       <h3>机器学习追问：不在幻灯片上、提前准备的四个回答</h3>
-      <table><tr><th style="width:13%">问题</th><th>英文回答</th><th style="width:36%">中文对照</th></tr>{qa}</table></section>
+      <table class="qa"><tr><th style="width:13%">问题</th><th>英文回答</th><th style="width:36%">中文对照</th></tr>{qa}</table></section>
     <section class="page doc"><h2>交接与现场提示</h2><table>
       <tr><th>时刻</th><th>交接页</th><th>谁交给谁</th><th>英文交接句</th><th>中文对照</th></tr>
       {"".join(f"<tr><td>{mmss(start_of(p + 1) - HANDOVER_SECONDS)}</td><td>第 {p} 页后</td><td>{SPEAKERS[i+1][0]} → {SPEAKERS[i+2][0]}</td><td>{en}</td><td>{zh}</td></tr>" for i, (p, (en, zh)) in enumerate(HANDOVER.items()))}</table>
-      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页点 Run 回放一次真实预测（不切 Swagger）；第 24–26 页简述局限、总结、致谢。四页共 {mmss(sum(PAGE_SECONDS[22:]))}。</p>
+      <h3>核心展示 · Ma Mingyang</h3><p>第 19–22 页展示实物、双电极、实测结果与校准。第 22 页讲完后交给 Han Yuchen。</p><h3>轻量结尾 · Han Yuchen</h3><p>第 23 页点 Run 让浏览器现场跑一次真实预测（不切 Swagger）；第 24–26 页简述局限、总结、致谢。四页共 {mmss(sum(PAGE_SECONDS[22:]))}。</p>
       <h3>结果的三个限定</h3><p>手势的 93.6% 只针对被接受的已知窗口；疲劳的 0.496 低于时长基线 0.526；自制硬件 85.8% 来自一名真实使用者跨轮测试，另外 5 个是由其记录生成的模拟用户。提到部署时说明已在 Kubernetes 的 kind 测试集群验证。</p>
     </section>"""
     return f"<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>EMG-Insight PPT guide</title><style>{css}</style><body>{cover}{course}{''.join(pages)}</body></html>"
 
 
 def check(scenes) -> None:
-    assert len(scenes) == len(SLIDE_TEXT) == len(PAGE_SECONDS) == len(SCREEN) == len(ML) == 26
+    assert len(scenes) == len(SLIDE_TEXT) == len(PAGE_SECONDS) == len(SCREEN) == len(ML) == len(TITLE_ZH) == len(LAYOUT) == 26
     assert [n for _, numbers, _, _, _ in SPEAKERS.values() for n in numbers] == list(range(1, 27))
     assert sum(PAGE_SECONDS) + HANDOVER_SECONDS * len(HANDOVER) <= LIMIT_SECONDS
     for n, (sc, copy) in enumerate(zip(scenes, SLIDE_TEXT), 1):

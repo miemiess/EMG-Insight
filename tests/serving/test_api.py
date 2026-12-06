@@ -91,6 +91,55 @@ def test_presentation_replays_the_real_response(client):
     assert sum(t is not None for t in saved["truth"]) == live["evaluation"]["windows"]
 
 
+def _js_object(path):
+    text = path.read_text(encoding="utf-8")
+    return json.loads(text[text.index("=", text.index("window.")) + 1:].rstrip().rstrip(";"))
+
+
+def _browser_model(card):
+    """浏览器加载的森林：本地有 data/simulator-data.js（prepare.py 生成、不入库）就用它，否则按同样格式从 API 模型导出。"""
+    path = ROOT / "demo" / "web" / "data" / "simulator-data.js"
+    if path.exists():
+        assert f'"model_sha256":"{card["sha256"]}"' in path.read_text(encoding="utf-8")[:400]
+        return _js_object(path)
+    from emginsight.gesture.model import load_gesture_model
+    gesture = load_gesture_model(MODELS / "gesture_model.joblib", card["sha256"])
+    trees = []
+    for estimator in gesture.model.estimators_:
+        t = estimator.tree_
+        trees.append([(t.value[i, 0] / t.value[i, 0].sum()).tolist() if left < 0 else
+                      [int(left), int(t.children_right[i]), int(t.feature[i]), float(t.threshold[i])]
+                      for i, left in enumerate(t.children_left)])
+    return dict(trees=trees, classes=[int(c) for c in gesture.classes], columns=list(gesture.columns),
+                mean=gesture.scaler.mean_.tolist(), scale=gesture.scaler.scale_.tolist())
+
+
+def test_browser_forest_matches_api(client):
+    """演示第 23 页在浏览器里用 simulator-data.js 的森林现场推理：按 js/simulation.js 的同样步骤在 Python 里复算，必须与接口一致。"""
+    demo = _js_object(ROOT / "demo" / "web" / "assets" / "present" / "api-demo.js")
+    card = json.loads((MODELS / "gesture_model_card.json").read_text(encoding="utf-8"))
+    assert demo["model_sha256"] == card["sha256"]
+    model = _browser_model(card)
+    signal = np.asarray(demo["signal_i5"]) / 1e5
+    with EXAMPLE.open("rb") as handle:
+        api = client.post("/gesture/predict-file?include_windows=true", files={"file": (EXAMPLE.name, handle, "text/plain")}).json()
+    size = api["window_size"]
+    for pred in api["predictions"]:
+        w = signal[pred["start_sample"]:pred["start_sample"] + size]
+        feats = np.stack([np.sqrt(np.mean(w ** 2, axis=0)), np.mean(np.abs(w), axis=0),
+                          np.sum(np.abs(np.diff(w, axis=0)), axis=0)], axis=1).reshape(-1)
+        x = ((feats[model["columns"]] - np.asarray(model["mean"])) / np.asarray(model["scale"])).astype(np.float32).astype(float)
+        p = np.zeros(len(model["classes"]))
+        for nodes in model["trees"]:
+            node = nodes[0]
+            while len(node) == 4:
+                node = nodes[node[0] if x[node[2]] <= node[3] else node[1]]
+            p += node
+        p /= len(model["trees"])
+        expected = [pred["probabilities"][name] for name in ("rest", "fist", "wrist flexion", "wrist extension", "radial deviation", "ulnar deviation")]
+        assert np.allclose(p, expected, atol=1e-4)
+
+
 @pytest.mark.parametrize("payload, status", [
     ({"signal": [[0.0] * 7] * 300}, 422),                         # 通道数不对
     ({"signal": [[0.0] * 8] * 50}, 400),                          # 不足一个窗口

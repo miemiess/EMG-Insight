@@ -1,8 +1,10 @@
 """Export the real inference API response for the presentation scene "How to reproduce a prediction".
 
-Posts deploy/api/examples/uci_p09_rest_fist.txt to POST /gesture/predict-file of the FastAPI app
-(the same code and model files as the Docker image) and saves the JSON response, together with the
-input signal (every 4th sample, microvolts) so the slide can draw the file and replay the windows.
+Saves the full-resolution input (integers in units of 1e-5, the file's own precision) so the browser can
+run the exported forest (data/simulator-data.js, same SHA-256 as the API model) on it live, plus a
+decimated copy for drawing. Also posts the file to POST /gesture/predict-file of the FastAPI app (the
+same code and model files as the Docker image) and saves the JSON response; the slide checks its own
+live result against it.
 Run from the repository root:
     .venv/Scripts/python demo/web/export/present_api.py
 Writes demo/web/assets/present/api-demo.js (tests/serving/test_api.py checks it against the live API).
@@ -23,7 +25,16 @@ EXAMPLE = REPO / "deploy" / "api" / "examples" / "uci_p09_rest_fist.txt"
 DST = REPO / "demo" / "web" / "assets" / "present" / "api-demo.js"
 PATHS = dict(gesture_model=MODELS / "gesture_model.joblib", gesture_card=MODELS / "gesture_model_card.json",
              fatigue_model=MODELS / "fatigue_model.joblib", fatigue_card=MODELS / "fatigue_model_card.json")
+SIMULATOR = REPO / "demo" / "web" / "data" / "simulator-data.js"
 DECIMATE = 4
+
+
+def model_sha256() -> str:
+    """The browser forest (simulator-data.js) and the API model must be the same file."""
+    card = json.loads((MODELS / "gesture_model_card.json").read_text(encoding="utf-8"))["sha256"]
+    head = SIMULATOR.read_text(encoding="utf-8")[:400]
+    assert f'"model_sha256":"{card}"' in head, "data/simulator-data.js was exported from a different model; rerun prepare.py"
+    return card
 
 
 def response() -> dict:
@@ -32,6 +43,13 @@ def response() -> dict:
             r = client.post("/gesture/predict-file?include_windows=true", files={"file": (EXAMPLE.name, f, "text/plain")})
     r.raise_for_status()
     return r.json()
+
+
+def exact_ints(signal: np.ndarray) -> list[list[int]]:
+    """Rows as integers in units of 1e-5; k / 1e5 in JavaScript gives back the same float64 values."""
+    ints = np.round(signal * 1e5).astype(int)
+    assert (ints / 1e5 == signal).all(), "input is not on a 1e-5 grid"
+    return ints.tolist()
 
 
 def truth_per_window(labels: np.ndarray, starts: list[int], size: int) -> list[int | None]:
@@ -49,9 +67,10 @@ def main() -> int:
     size = body["window_size"]
     starts = [p["start_sample"] for p in body["predictions"]]
     out = {
-        "file": EXAMPLE.name, "rows": int(len(signal)), "channels": int(signal.shape[1]),
+        "file": EXAMPLE.name, "rows": int(len(signal)), "channels": int(signal.shape[1]), "model_sha256": model_sha256(),
         "decimate": DECIMATE, "t0_ms": float(timestamps[0]),
         "signal_uv": np.round(signal[::DECIMATE] * 1e6, 1).T.tolist(),
+        "signal_i5": exact_ints(signal),
         "labels": labels[::DECIMATE].astype(int).tolist(),
         "truth": truth_per_window(labels, starts, size),
         "response": body,
