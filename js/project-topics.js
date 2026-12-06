@@ -1,5 +1,5 @@
 // Project explorer content (project.html): every part of EMGInsight as short, checked topics.
-// All numbers come from docs/最终报告-提交版.md and results/; figures are copied into assets/project/
+// All numbers come from the final reports (same section numbers) and results/; figures are copied into assets/project/
 // by demo/web/export/project_figures.py. Fields: id, group, title, zh (search words), lede, points,
 // table {head, rows}, figs [[file, caption]], slides (presentation scene numbers), report, files, links, lab.
 "use strict";
@@ -26,12 +26,12 @@ window.PROJECT_TOPICS = [
   {id: "team", group: "Project", title: "Who did what", zh: "分工 成员 贡献 团队 team contribution",
     lede: "Six members; every direction has an owner.",
     table: {head: ["Member", "Main contribution"], rows: [
-      ["Ma Mingyang", "Project lead; fatigue models and evaluation; the device: firmware, desktop app, recording and analysis"],
+      ["Ma Mingyang", "Project lead; fatigue models and evaluation; the device: hardware and firmware development, data recording, analysis"],
       ["Han Yuchen", "Gesture recognition; channel selection and comparison experiments"],
       ["Zhou Ying", "Related work; raw EMG processing; report writing and figures"],
       ["Wei Xin", "Finger-force regression; prediction errors and baseline comparisons"],
-      ["Gao Ruiyan", "Web lab and presentation mode; presentation materials"],
-      ["Li Ji", "Re-running and reproducing experiments; environments, run times; model files and download links"]]},
+      ["Gao Ruiyan", "Running and reproducing experiments; environments, run times and results; model files on the cloud drive; Docker images"],
+      ["Li Ji", "Web lab and presentation mode; the device's desktop app (guided recording, live signals)"]]},
     report: "Appendix B"},
 
   // ---------------- data & method
@@ -215,7 +215,7 @@ window.PROJECT_TOPICS = [
       "<b>package</b>: build the API image, start it, run the smoke test; on main publish to GitHub Container Registry (latest + commit tag).",
       "<b>deploy</b>: create a temporary kind cluster, apply <code>deploy/k8s</code> (Deployment with 2 replicas, readiness and liveness probes, Service, CPU autoscaler), wait for the rollout, smoke-test through the Service.",
       "With a KUBE_CONFIG secret the same manifests deploy to a managed cluster such as EKS; we run no long-lived cloud instance."],
-    slides: [23], report: "§9", files: [".github/workflows/ci-cd.yml", "deploy/k8s/deployment.yaml"], links: [["GitHub Actions runs ↗", "https://github.com/miemiess/ML_GruopWork/actions"]]},
+    slides: [23], report: "§9", files: [".github/workflows/ci-cd.yml", "deploy/k8s/deployment.yaml"], links: [["GitHub Actions runs ↗", "https://github.com/miemiess/EMG-Insight/actions"]]},
   {id: "m-repro", group: "MLOps", title: "Reproducibility: model cards, batch images, two platforms", zh: "复现 可复现 模型卡 SHA 校验 docker 批量 种子 版本 reproducibility model card",
     lede: "Fixed seeds, pinned versions, checksummed models, one command per experiment.",
     points: ["Every model has a <b>model card</b>: SHA-256, library versions, hyper-parameters, training split, test metrics; a mismatched file is refused.",
