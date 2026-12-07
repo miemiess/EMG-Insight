@@ -1,4 +1,4 @@
-"""Draw the three "training process" figures of the final report (figures 3, 5, 7).
+   """Draw the three "training process" figures of the final report (figures 3, 5, 7).
 
 Everything is read from files already in the repository, so no data download or retraining is needed:
     results/gesture/classification/validation.csv, rejection_validation.csv

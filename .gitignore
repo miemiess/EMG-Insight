@@ -50,6 +50,8 @@ htmlcov/
 !/deploy/gesture/input/.gitkeep
 /deploy/gesture/output/*
 !/deploy/gesture/output/.gitkeep
+# 在线演示示例：由 deploy/api/examples/make_local_examples.py 从本机原始数据裁出，不入库
+/deploy/api/examples/local/
 *.pkl
 *.pickle
 *.joblib

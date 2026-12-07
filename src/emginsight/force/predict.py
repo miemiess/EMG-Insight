@@ -140,14 +140,13 @@ def inference_features(path, record, model, has_traj):
     return item, rest, np.full(len(item["X"]), record.record_id)
 
 
-## @brief 预测一份 CSV：校准检查、特征提取、模型推理，并写出逐窗结果与曲线。
+## @brief 推理一份 CSV（不写文件）：校准检查、特征提取、模型推理与对照评估；批处理和在线 API 共用。
 # @param path 输入 CSV。
 # @param model 已读取的 ForceModel。
-# @param output 输出目录。
 # @param reference 漂移检查参考，可为 None。
 # @param level_model 三档力量模型，可为 None。
-# @return dict 本文件的处理摘要。
-def predict_file(path, model, output, reference=None, level_model=None):
+# @return tuple (逐窗结果 DataFrame, 本文件的处理摘要)。
+def infer_file(path, model, reference=None, level_model=None):
     started = time.perf_counter()
     record, has_force, has_traj, mvc = read_input(path, model.targets)
     loaded = time.perf_counter()
@@ -190,6 +189,18 @@ def predict_file(path, model, output, reference=None, level_model=None):
                                            zero_division=0))}
     if level_model is not None:
         summary["level_share"] = {LEVEL_NAMES_EN[c]: float(np.mean(level == c)) for c in level_model.classes}
+    return frame, summary
+
+
+## @brief 预测一份 CSV，并写出逐窗结果与曲线。
+# @param path 输入 CSV。
+# @param model 已读取的 ForceModel。
+# @param output 输出目录。
+# @param reference 漂移检查参考，可为 None。
+# @param level_model 三档力量模型，可为 None。
+# @return dict 本文件的处理摘要。
+def predict_file(path, model, output, reference=None, level_model=None):
+    frame, summary = infer_file(path, model, reference, level_model)
     stem = Path(path).stem
     frame.round(4).to_csv(output / f"{stem}_predictions.csv", index=False)
     if level_model is not None:

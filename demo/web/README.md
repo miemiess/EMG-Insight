@@ -38,9 +38,18 @@
 
 打开同目录的 `force.html`，或从手势实验台顶部切换。案例回放取自 D 实验选定的测试用户 46。拖动时间轴或点选 FORCE_1 至 FORCE_10，可以比较实测、已平滑预测与训练均值基线。开发过程的特征和五窗平滑示例沿用当前窗口，可切换尺度浏览全部 72 个验证候选，最后按目标或按用户查看留出结果。
 
+## 自制设备与部署运维实验台
+
+`device.html` 和 `mlops.html` 用分步动画讲两条工程线，可点顶部的「自制设备」「部署运维」进入。每个视图分 4 步，左侧是步骤与说明，右侧是动画；「自动播放」按步推进，←/→ 切换步骤，地址 `device.html#placement/3` 直接打开某个视图的第 3 步。
+
+- 自制设备：信号链（ADS1292R → ESP32-S3 双核 → 串口，采样延迟与 CPU 占用）、引导采集协议（时间轴与每轮 RMS）、电极位置（UCI 8 个位置的 28 种两两组合）、S01 首次实测（逐窗散点、留一轮交叉验证、混淆矩阵）和换人校准（UCI 35 人、S01 与模拟用户的 A–F 对比）。S01 只用汇总指标和逐窗特征；模拟用户在图中单独着色并标明不是参与者。
+- 部署运维：一次真实的 `POST /gesture/predict-file` 请求（回放 `assets/present/api-demo.js` 中记录的响应）、GitHub Actions 三个作业的步骤、Kubernetes 副本、探针、HPA 扩容与滚动更新、模型卡 SHA-256 校验和 `/metrics`。扩容和滚动更新按 `deploy/k8s` 的规则示意，CPU 数值不是实测，页面上有标注。
+
+两页的数据在 `assets/lab/`，由 `export/lab_export.py` 从 `results/hardware/`、`deploy/`、`.github/workflows/ci-cd.yml`、模型卡和 `pytest --collect-only` 汇总生成。`tests/serving/test_api.py` 会检查它们与仓库一致。
+
 ## 项目全览（答辩提问用）
 
-打开 `project.html`，或点实验台顶部的「项目全览」「自制设备」「部署运维」。页面把整个项目分成 8 组 26 个主题：项目目标与分工、数据与评估协议、手势、指力、疲劳、自制设备、MLOps、局限与结论。每个主题都有要点、表格、结果图，以及到对应演示页、报告章节、源文件和实验台视图的链接。数字全部取自最终报告和 `results/`。
+打开 `project.html`，或点实验台顶部的「项目全览」。页面把整个项目分成 8 组 26 个主题：项目目标与分工、数据与评估协议、手势、指力、疲劳、自制设备、MLOps、局限与结论。每个主题都有要点、表格、结果图，以及到对应演示页、报告章节、源文件和实验台视图的链接。数字全部取自最终报告和 `results/`。
 
 搜索框支持中英文关键词，回车直接打开第一条结果；「投影大字」放大字号；←/→ 切换主题，↑/↓ 切换同一主题的图，`/` 聚焦搜索，点击图片放大。图片由 `export/project_figures.py` 从 `results/` 和 `docs/` 复制并缩放到 `assets/project/`。
 
@@ -50,8 +59,10 @@
 demo/web/
   index.html  force.html  fatigue.html  fatigue-single.html   三个实验台页面
   project.html                    项目全览（答辩提问时按主题展示证据）
-  css/        样式
-  js/         页面脚本（training.js 为三个实验台共用的“训练过程”视图）
+  device.html  mlops.html         自制设备与部署运维的分步动画
+  css/        样式（ops.css 为两个分步动画页共用）
+  js/         页面脚本（training.js 为三个实验台共用的“训练过程”视图，stage.js 为分步动画引擎）
+  assets/lab/ 自制设备与部署运维页的汇总数据，由 export/lab_export.py 生成
   data/       导出的实验快照，被 Git 忽略
   export/     Python 导出与打包脚本
 ```
@@ -103,11 +114,13 @@ demo/web/
 ```powershell
 .\.venv\Scripts\python.exe demo/web/export/prepare.py
 .\.venv\Scripts\python.exe demo/web/export/force_export.py
+.\.venv\Scripts\python.exe demo/web/export/lab_export.py
 .\.venv\Scripts\python.exe demo/web/export/build_pages.py
 ```
 
 - `prepare.py` 读取模型卡验证保存的随机森林，并按已保存的逐窗预测核对回放数据。教学页读取 `validation.csv`，只拟合展示用的逻辑回归和 kNN 候选。只需刷新回放和模拟时，可加 `--skip-development`。
 - `force_export.py` 读取回归模型和缓存，核对案例的窗口位置、调零后实测值及五窗平滑预测。
+- `lab_export.py` 重新生成 `assets/lab/` 的两份数据；改动硬件结果、部署配置、CI 或测试数量后运行。
 - `build_pages.py` 校验已有快照，并运行 `model_export.py` 生成三档、跨日与疲劳案例，运行 `training_export.py` 生成训练过程视图的数据（含学习曲线；若未运行 `python -m emginsight.learning_curve`，则跳过“训练人数”一步）。跨日使用 `results/runs/force/force_change_model.joblib` 核对逐次输出；疲劳使用 `results/runs/fatigue/single_channel_biceps/model.npz` 重算类别得分并核对预测。静态页面、快照、源码示例和校验清单一并打包到 `build/pages/`。打开其中的 `index.html` 可离线预览。
 
 网页源码和导出脚本由主分支维护。生成的 JavaScript 快照在 `data/` 中，被 Git 忽略，随静态网站一同发布。发布目录列出的校验值可以追溯到对应的模型和实验报告。

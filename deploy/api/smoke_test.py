@@ -1,6 +1,6 @@
 """部署后的冒烟测试，只用 Python 标准库：python deploy/api/smoke_test.py http://localhost:8000
 
-检查 /health 两个模型都已加载；用 UCI 测试者 09 的示例（静息 → 握拳）调用手势接口并核对准确率；
+检查 /health 中手势与四路疲劳两个模型已加载（其余四个模型的文件在 Google Drive 上，不进镜像）；用 UCI 测试者 09 的示例（静息 → 握拳）调用手势接口并核对准确率；
 用合成的四路同侧 CSV 调用疲劳接口，只检查流程与返回结构（合成信号没有真实疲劳含义）；检查 /demo 演示页随镜像发布。
 """
 import io
@@ -52,7 +52,8 @@ def main():
             time.sleep(2)
     else:
         raise SystemExit(f"{BASE}/health 无响应")
-    assert health["models"] == {"gesture": True, "fatigue": True}, health
+    # 镜像只带仓库内的手势与四路疲劳模型；力度与单路疲劳模型在 Google Drive 上，镜像中显示为未加载
+    assert health["models"]["gesture"] and health["models"]["fatigue"], health
     print("health", health)
 
     rows = [line.split() for line in EXAMPLE.read_text(encoding="utf-8").splitlines()[1:]]
@@ -74,7 +75,7 @@ def main():
 
     with urllib.request.urlopen(BASE + "/demo", timeout=30) as response:        # 演示页随镜像发布
         page = response.read().decode("utf-8")
-    assert "Recognise gestures" in page and "/gesture/predict-file" in page, "demo page"
+    assert "Connect to the" in page and "/gesture/predict-file" in page, "demo page"
     with urllib.request.urlopen(BASE + "/demo/example.txt", timeout=30) as response:
         assert response.read() == EXAMPLE.read_bytes(), "demo example file"
 

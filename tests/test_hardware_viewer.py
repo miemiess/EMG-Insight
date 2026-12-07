@@ -142,12 +142,69 @@ def test_gesture_labels_from_events_use_uci_codes():
     assert set(np.unique(rounds[labels > 0])) == {1, 2}
 
 
-def test_gesture_evaluate_leave_one_round_out():
+def test_gesture_evaluate_leave_one_round_out(tmp_path):
     res = GE.evaluate(_fake_gesture_recording(rounds=3))
     assert res["rounds"] == [1, 2, 3]
     assert res["accuracy"] > 0.95
     assert res["activity_x_rest"]["屈腕"][0] > 10 and res["activity_x_rest"]["伸腕"][1] > 10
     assert GE.verdict(res)[0] == "pass"
+    _check_live_session(tmp_path / "device" / "gesture_live.joblib")
+
+
+def _check_live_session(store):
+    """live.py（服务端 /device/*）：按样本数推进的校准、训练与逐 50 ms 预测，用编码后的合成帧喂入（不是实测数据）；
+    校准后模型存盘，新的会话收到相同设置的设备信息时自动加载、不校准直接预测。"""
+    import live
+    from scipy import signal
+    rng = np.random.default_rng(1)
+    sos = signal.butter(4, (50, 150), "bandpass", fs=FS, output="sos")
+    info = struct.pack("<BBHBBBBBIB", 1, 0x73, FS, 6, 4, 0, 1, 1, 2420000, 20)
+    per_code = 2420000 / (6 * 8388607.0)
+    seq = 0
+    events = []
+    session = live.LiveSession(on_event=events.append, store=store)
+
+    def send(seconds, a, b, drop=0):
+        nonlocal seq
+        n = int(seconds * FS)
+        x = signal.sosfilt(sos, rng.normal(size=(n, 2)), axis=0)
+        codes = np.round(x / x.std(axis=0) * np.array([a, b]) / per_code).astype(np.int64)
+        frames = b"".join(P.build_data_frame(P.ADDR_RAW_SAMPLES, P.encode_raw(seq + k, codes[k:k + 20]))
+                          for k in range(0, n, 20) if k >= drop)
+        session.feed(frames[:7]); session.feed(frames[7:])          # 拆开的字节流也要能拼回
+        seq += n
+
+    session.feed(P.build_data_frame(P.ADDR_DEVICE_INFO, info))
+    send(1.0, 5, 5)
+    session.start_calibration(rounds=2)
+    for kind, key, secs, _ in live.schedule(2):
+        send(secs, *(LEVELS[key] if kind == "hold" else (5, 5)), drop=40 if kind == "relax" else 0)
+    snap = session.snapshot()
+    assert snap["calibration"]["done"] and snap["lost_samples"] == 40 * 8
+    assert snap["model"]["accuracy"] > 0.95 and snap["model"]["rounds"] == [1, 2]
+    assert snap["model"]["per_gesture"]["fist"] == 2 * 37                # (3 s − 2 × 0.5 s − 0.2 s) / 50 ms + 1 = 37 per hold
+    assert any("model trained" in e for e in events)
+    send(1.0, *LEVELS["extension"])
+    last = session.snapshot(after=snap["samples"])
+    assert last["prediction"]["name"] == "wrist extension" and len(last["predictions"]) == 20
+    w = last["wave"]
+    assert len(w["filtered"]) == len(w["raw"]) == FS // live.DECIMATE and w["from"] == snap["samples"] == w["next"] - FS
+    lo1, hi1, lo2, hi2 = np.array(w["filtered"][-100:], dtype=float).T
+    assert (lo1 <= hi1).all() and np.std(hi2) > 3 * np.std(hi1)             # 伸腕：CH2 幅度远大于 CH1
+    assert last["leads"] == {name: True for name in P.LEAD_OFF_NAMES} and last["frames"] > 0
+    full = session.snapshot(detail=True)
+    assert len(full["trend"]) == int(snap["samples"] / FS) + 1                # 每秒一个 RMS 点
+    sp = full["spectrum"]
+    assert 50 <= sp["mdf"][1] <= 150 and sp["f"][-1] <= 500 and len(sp["ch1"]) == len(sp["f"])   # 合成信号的通带是 50–150 Hz
+    assert store.exists() and full["saved_model"]["matches"] and full["saved_model"]["windows"] == snap["model"]["windows"]
+    session = live.LiveSession(on_event=events.append, store=store)              # 重新启动服务、再次连接
+    assert session.model is None and session.snapshot()["saved_model"]["rate_sps"] == FS
+    session.feed(P.build_data_frame(P.ADDR_DEVICE_INFO, info))
+    assert session.training["source"] == "saved" and session.training["accuracy"] == snap["model"]["accuracy"]
+    send(1.0, *LEVELS["flexion"])
+    assert session.snapshot()["prediction"]["name"] == "wrist flexion"
+    session.forget_saved()
+    assert not store.exists() and session.model is None and session.snapshot()["saved_model"] is None
 
 
 def test_gesture_evaluate_needs_two_rounds():

@@ -12,8 +12,8 @@ from snapshots import (
 )
 
 OUTPUT = ROOT / "build/pages"
-PAGES = ("index.html", "development.html", "force.html", "fatigue.html", "fatigue-single.html", "present.html", "project.html", "model.html")
-STATIC = ("css", "js", "assets/present", "assets/project")
+PAGES = ("index.html", "development.html", "force.html", "fatigue.html", "fatigue-single.html", "present.html", "project.html", "model.html", "device.html", "mlops.html")
+STATIC = ("css", "js", "assets/present", "assets/project", "assets/lab")
 GESTURE_SNAPSHOTS = ("session.js", "simulator-data.js", "development-data.js")
 FORCE_SNAPSHOTS = ("force-data.js",)
 GENERATED = ("model-data.js", "training-data.js", "full-fatigue-data.js")

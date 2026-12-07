@@ -1,5 +1,10 @@
-"""在线推理 API：用仓库内的已训练模型（deploy/api/models/）检查接口、输入校验与监控计数。"""
+"""在线推理 API：用仓库内的已训练模型（deploy/api/models/）检查接口、输入校验、请求追踪与监控计数。
 
+力度与单路疲劳模型在 Google Drive 上，CI 中不存在；这里只要求仓库内的手势与四路疲劳模型已加载，
+另外检查缺少模型文件时对应接口返回 503。
+"""
+
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -32,7 +37,7 @@ def _smoke():
 def client():
     with TestClient(create_app(**PATHS)) as c:
         health = c.get("/health").json()
-        if not all(health["models"].values()):
+        if not (health["models"]["gesture"] and health["models"]["fatigue"]):
             pytest.skip(f"模型未能加载（scikit-learn 版本需与模型卡一致）：{health['errors']}")
         yield c
 
@@ -49,22 +54,94 @@ def test_model_cards_match_tracked_results():
         deployed = json.loads((MODELS / name).read_text(encoding="utf-8"))
         official = json.loads((ROOT / source).read_text(encoding="utf-8"))
         assert deployed["sha256"] == official["sha256"]
+    # 网页实验台（device.html / mlops.html）的数据也要跟仓库一致；不一致时重跑 demo/web/export/lab_export.py。
+    spec = importlib.util.spec_from_file_location("lab_export", ROOT / "demo" / "web" / "export" / "lab_export.py")
+    lab = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lab)
+    assets = ROOT / "demo" / "web" / "assets" / "lab"
+    assert (assets / "device-lab.js").read_text(encoding="utf-8") == lab.render("DEVICE_LAB", lab.device())
+    shown = _js_object(assets / "mlops-lab.js")
+    expected = lab.mlops(count_tests=False)
+    assert isinstance(shown.pop("tests"), int) and expected.pop("tests") is None
+    assert shown == expected
 
 
 def test_health_models_and_docs(client):
-    assert client.get("/health").json()["status"] == "ok"
+    health = client.get("/health").json()
+    assert health["status"] == "ok"
+    assert set(health["models"]) == {"gesture", "force", "force_levels", "force_change", "fatigue", "fatigue_single"}
     cards = client.get("/models").json()
-    assert set(cards) == {"gesture", "fatigue"} and cards["gesture"]["reject_threshold"] == pytest.approx(0.75)
+    assert {"gesture", "fatigue"} <= set(cards) and cards["gesture"]["reject_threshold"] == pytest.approx(0.75)
     assert client.get("/docs").status_code == 200
     assert client.get("/", follow_redirects=False).status_code in (302, 307)
+    _check_device_endpoints(client)
+
+
+class _QuietPort:
+    """串口替身：只记录写入的命令，不产生数据（真实数据流的解析在 tests/test_hardware_viewer.py 里检查）。"""
+
+    def __init__(self):
+        self.written, self.in_waiting = [], 0
+
+    def write(self, data):
+        self.written.append(data)
+
+    def read(self, n):
+        import time
+        time.sleep(0.01)
+        return b""
+
+    def close(self):
+        pass
+
+
+def _check_device_endpoints(client):
+    """/device/*：连接时设置 2000 SPS / PGA 6 / 电极并开始原始码流；校准需要先收到设备信息。"""
+    import struct
+    import time
+    sys.path.insert(0, str(ROOT / "hardware" / "tools" / "viewer"))
+    import live
+    import protocol as P
+    port = _QuietPort()
+    client.app.state.live = live.LiveSession(opener=lambda name, baud: port)
+    assert client.post("/device/calibrate").status_code == 409                       # 未连接
+    assert client.post("/device/connect", params={"port": "COM9"}).json() == {"connected": True, "port": "COM9"}
+    assert client.post("/device/connect", params={"port": "COM9"}).status_code == 409
+    for _ in range(100):
+        if P.cmd_stream(P.STREAM_RAW) in port.written:
+            break
+        time.sleep(0.01)
+    assert port.written[2:] == [P.cmd_set_params(*live.STD_PARAMS), P.cmd_read(P.ADDR_DEVICE_INFO), P.cmd_stream(P.STREAM_RAW)]
+    assert client.post("/device/calibrate").status_code == 409                       # 还没有设备信息
+    client.app.state.live.feed(P.build_data_frame(P.ADDR_DEVICE_INFO, struct.pack("<BBHBBBBBIB", 1, 0x73, 2000, 6, 4, 0, 1, 1, 2420000, 20)))
+    plan = client.post("/device/calibrate", params={"rounds": 2}).json()
+    assert plan["seconds"] == 3 + 2 * 4 * (2 + 3 + 3) and plan["phases"][2] == {"phase": "hold", "gesture": "rest", "seconds": 3.0, "round": 1}
+    state = client.get("/device/live").json()
+    assert state["connected"] and state["device"]["rate_sps"] == 2000 and state["calibration"]["phase"] == "start"
+    assert client.post("/device/calibrate", params={"rounds": 5}).status_code == 422
+    assert client.post("/device/params", params={"rate": 3, "range": 6, "input": 2}).status_code == 409   # 校准中锁定
+    client.post("/device/calibrate/cancel")
+    assert client.post("/device/params", params={"rate": 3, "range": 6, "input": 2}).json() == {"rate": 3, "range": 6, "input": 2}
+    assert port.written[-2:] == [P.cmd_set_params(3, 6, 2), P.cmd_read(P.ADDR_DEVICE_INFO)]
+    assert client.post("/device/model/load").status_code == 409                      # 没有保存过的校准
+    assert client.post("/device/model/forget").json() == {"saved_model": None} and state["saved_model"] is None
+    assert client.post("/device/params", params={"rate": 9}).status_code == 422
+    assert client.post("/device/stream", params={"on": False}).json() == {"streaming": False} and port.written[-1] == P.cmd_stream(P.STREAM_OFF)
+    assert client.post("/device/disconnect").json() == {"connected": False} and port.written[-1] == P.cmd_stream(P.STREAM_OFF)
+    assert client.get("/device/live").json()["connected"] is False
+    del client.app.state.live
 
 
 def test_demo_page_and_cors(client):
     """/demo 是课程要求的轻量演示：页面调用本服务；项目网站与本地文件可跨源调用，其他来源不行。"""
     page = client.get("/demo")
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
-    assert "Recognise gestures" in page.text and "/gesture/predict-file" in page.text
+    assert "Connect to the" in page.text and "/gesture/predict-file" in page.text and "/force-change/predict-file" in page.text
     assert client.get("/demo/example.txt").content == EXAMPLE.read_bytes()
+    listed = {item["name"]: item for item in client.get("/demo/examples").json()}
+    assert listed[EXAMPLE.name]["task"] == "gesture"
+    assert client.get(f"/demo/examples/{EXAMPLE.name}").content == EXAMPLE.read_bytes()
+    assert client.get("/demo/examples/..%2Fsecret.csv").status_code == 404
     for origin, allowed in [("https://miemiess.github.io", True), ("null", True), ("https://example.com", False)]:
         r = client.options("/gesture/predict-file", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
         assert (r.headers.get("access-control-allow-origin") == origin) is allowed, (origin, dict(r.headers))
@@ -86,6 +163,12 @@ def test_gesture_file_upload_matches_json(client):
     with EXAMPLE.open("rb") as handle:
         r = client.post("/gesture/predict-file", files={"file": (EXAMPLE.name, handle, "text/plain")})
     assert r.status_code == 200 and r.json()["evaluation"]["accuracy"] >= 0.9 and "predictions" not in r.json()
+    # 请求追踪：服务器回报它收到的字节的 SHA-256，同一请求号出现在服务器日志里
+    assert r.headers["x-upload-sha256"] == hashlib.sha256(EXAMPLE.read_bytes()).hexdigest()
+    assert int(r.headers["x-upload-bytes"]) == EXAMPLE.stat().st_size
+    rid = r.headers["x-request-id"]
+    logged = [e for e in client.get("/logs").json()["lines"] if e.get("id") == rid]
+    assert logged and logged[0]["path"] == "/gesture/predict-file" and logged[0]["status"] == 200
 
 
 def test_presentation_replays_the_real_response(client):
@@ -175,7 +258,16 @@ def test_fatigue_upload_and_monitoring(client):
 
 
 def test_missing_model_returns_503(tmp_path):
-    with TestClient(create_app(gesture_model=tmp_path / "none.joblib", gesture_card=PATHS["gesture_card"],
-                               fatigue_model=PATHS["fatigue_model"], fatigue_card=PATHS["fatigue_card"])) as c:
-        assert c.get("/health").json()["models"]["gesture"] is False
+    none = tmp_path / "none.joblib"
+    with TestClient(create_app(gesture_model=none, gesture_card=PATHS["gesture_card"],
+                               fatigue_model=PATHS["fatigue_model"], fatigue_card=PATHS["fatigue_card"],
+                               force_model=none, level_model=none, change_model=none, single_model=none)) as c:
+        health = c.get("/health").json()
+        assert health["models"] == {"gesture": False, "force": False, "force_levels": False, "force_change": False,
+                                    "fatigue": True, "fatigue_single": False}
+        assert "Google Drive" in health["errors"]["force"]
         assert c.post("/gesture/predict", json={"signal": [[0.0] * 8] * 300}).status_code == 503
+        csv = ("x.csv", b"a,b\n1,2\n", "text/csv")
+        assert c.post("/force/predict-file", files={"file": csv}).status_code == 503
+        assert c.post("/fatigue-single/predict-file", files={"file": csv}).status_code == 503
+        assert c.post("/force-change/predict-file", files=[("visits", csv), ("recordings", csv)]).status_code == 503

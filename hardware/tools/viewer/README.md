@@ -33,7 +33,7 @@
 - 同一次运行中，同一被测者的录音放在同一个 session 目录下；名称重复时会提示更换。
 - 录制中途设备断开时，已录部分会保留，并在 meta.json 里标记为中止。
 
-带自动提示和标签的“手势校准 / 实时识别”演示模式还在计划中，见[实施计划](../../docs/实施计划-双通道手势识别.md)阶段 2。
+带自动提示和标签的“手势校准 / 实时识别”也可以在模型服务的演示页里做：启动 API 后打开 `/demo`，选手势模型的 **Live device**（代码在 `live.py`）。校准得到的模型存在 `data/processed/device/gesture_live.joblib`（不入库），下次连接时自动加载，不校准就能直接预测；摘下电极重新佩戴后应重新校准。上位机和 API 不能同时打开同一个串口。
 
 ## 数据格式
 
@@ -67,5 +67,6 @@ rec["events"]    # [{'sample_index', 't_s', 'event'}, ...]
 | `recording.py` | `Recorder` 录制，`load_recording` 读取 |
 | `acquisition.py` | 采集模式的录制面板 |
 | `viewer.py` | 界面与串口线程 |
+| `live.py` | 模型服务的实时设备（`/device/*`）：读串口、按样本数计时的校准、LDA 训练与每 50 ms 一次预测；不依赖 Qt，见 [deploy/api/README.md](../../../deploy/api/README.md) |
 
 单元测试在 `tests/test_hardware_viewer.py`，不需要硬件：`.\.venv\Scripts\python -m pytest tests/test_hardware_viewer.py`。

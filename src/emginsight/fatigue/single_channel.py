@@ -23,6 +23,7 @@ WINDOW = 5036
 STEP = 2518
 FEATURE_NAMES = ("log_rms", "log_mav", "log_mean_waveform_length", "mean_frequency_hz", "median_frequency_hz")
 LABEL_NAMES = {0: "无疲劳", 1: "向疲劳过渡", 2: "疲劳"}
+BICEPS_COLUMN = "R BICEPS BRACHII: EMG 1 [V]"
 
 
 ## @brief 对连续单路信号作固定的因果 20～450 Hz 四阶带通滤波。
@@ -217,6 +218,23 @@ def predict_fatigue_signal(signal, time, model):
                              predicted_label=prediction, predicted_name=[LABEL_NAMES[int(v)] for v in prediction]))
 
 
+## @brief 从 Zenodo trial CSV 读出右肱二头肌一路信号及其前一列的秒时间轴，去掉末尾补零行。
+# @param path trial CSV；只需含 BICEPS_COLUMN 及其前面的时间列。
+# @return tuple (信号, 时间)。
+# @exception ValueError 缺少右肱二头肌列。
+def read_biceps_csv(path):
+    frame = pd.read_csv(path)
+    if BICEPS_COLUMN not in frame:
+        raise ValueError(f"缺少右肱二头肌列 {BICEPS_COLUMN}。")
+    index = list(frame.columns).index(BICEPS_COLUMN)
+    if index < 1:
+        raise ValueError(f"{BICEPS_COLUMN} 前面应有秒时间列。")
+    values = frame.iloc[:, [index - 1, index]].to_numpy(dtype=float)
+    while len(values) and np.all(values[-1] == 0):
+        values = values[:-1]
+    return values[:, 1], values[:, 0]
+
+
 ## @brief 执行单路离线训练评估，或对无评分 CSV 输出模型预测。
 # @param argv 可选命令行参数。
 # @return None: 写出验证候选表、保留用户测试结果、图表、报告及本地模型。
@@ -229,15 +247,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.predict_file:
-        frame = pd.read_csv(args.predict_file)
-        col = "R BICEPS BRACHII: EMG 1 [V]"
-        if col not in frame:
-            raise ValueError(f"缺少右肱二头肌列 {col}。")
-        index = list(frame.columns).index(col)
-        values = frame.iloc[:, [index - 1, index]].to_numpy(dtype=float)
-        while len(values) and np.all(values[-1] == 0):
-            values = values[:-1]
-        result = predict_fatigue_signal(values[:, 1], values[:, 0], NumpyFatigueClassifier.load(args.model_file))
+        signal, time = read_biceps_csv(args.predict_file)
+        result = predict_fatigue_signal(signal, time, NumpyFatigueClassifier.load(args.model_file))
         result.to_csv(args.output_dir / "signal_predictions.csv", index=False, encoding="utf-8-sig")
         print(result.to_string(index=False))
         print("输出为模型估计的主观疲劳等级，不是诊断或疲劳百分比。")

@@ -10,19 +10,28 @@ from .change import FEATURES, RESULTS, RUNS, load_change_model, read_trials, tri
 from .model import load_force_model
 
 
-## @brief 加载相互匹配的两个模型，输出两次测量的全部推理结果。
-def run(trials_path, stage1_path, model_path, card_path, output):
+## @brief 用已加载的两个模型推理一份两日清单（不写文件）；命令行和在线 API 共用。
+# @param trials_path 动作保持段清单，记录路径相对于清单所在目录。
+# @param stage1 第一阶段十路力量模型。
+# @param model 第二阶段跨日模型。
+# @return tuple (逐次动作 DataFrame, 逐日中位数 DataFrame, 基线到复测的变化)。
+def infer(trials_path, stage1, model):
     trials = read_trials(trials_path, False)
-    model = load_change_model(model_path, card_path)
     model.check_visits(trials)
-    stage1 = load_force_model(stage1_path, model.stage1_sha256)
     X = trial_features(trials, stage1)
     details = trials[["patient", "protocol", "date", "record", "start_s", "end_s"]].copy()
     details["record"] = details.record.map(lambda path: path.name)
     details[list(FEATURES)] = X
     details["estimate"] = model.predict(X)
     daily = details.groupby("date", sort=True).estimate.agg(["median", "count"])
-    delta = float(daily["median"].iloc[1] - daily["median"].iloc[0])
+    return details, daily, float(daily["median"].iloc[1] - daily["median"].iloc[0])
+
+
+## @brief 加载相互匹配的两个模型，输出两次测量的全部推理结果。
+def run(trials_path, stage1_path, model_path, card_path, output):
+    model = load_change_model(model_path, card_path)
+    stage1 = load_force_model(stage1_path, model.stage1_sha256)
+    details, daily, delta = infer(trials_path, stage1, model)
     summary = dict(patient=details.patient.iloc[0], protocol=details.protocol.iloc[0],
                    baseline=daily.index[0], followup=daily.index[1], change=delta, unit=model.unit,
                    stage1_sha256=model.stage1_sha256,

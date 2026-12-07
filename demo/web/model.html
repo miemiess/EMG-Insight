@@ -1,184 +1,337 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EMGInsight · Gesture model live demo</title>
+<title>EMGInsight · Model service live demo</title>
 <!--
-  Model demo for the serving / deployment requirement: how the trained gesture model is consumed.
-  · Served by the FastAPI service at /demo (docker run -p 8000:8000 emginsight-api → http://localhost:8000/demo):
-    requests go to the real endpoint POST /gesture/predict-file; /health, /models and /metrics are shown live.
-  · Opened as a static page (GitHub Pages or a local file): connects to a FastAPI server on request; without one,
-    the same model file (exported forest, data/simulator-data.js) runs in this browser and returns the same JSON.
-  URL options: ?api=http://host:port (connect), ?backend=browser|server, ?run=example (load the example and run).
+  Model demo for the serving / deployment requirement: how the six trained models are consumed through the FastAPI service.
+  · Opens on a connection screen. Served by the API itself (http://localhost:8000/demo) or opened as a local file, it keeps
+    trying the service every 2 s; on the project web site it waits for the Connect button. Once connected the screen shrinks
+    into a status bar and the six models (GET /health, GET /models) can be chosen.
+  · Every run is a real POST to the service. The result has two views: the visual one, and a terminal that prints the request,
+    the response headers (request id, SHA-256 of the bytes the server received, model time), the raw JSON and the server's own
+    log lines (GET /logs). The terminal also takes commands: help, health, models, metrics, examples, logs, use, run, json, curl.
+  · Without a server, the gesture model (exported forest of the same file, data/simulator-data.js) can run in this browser,
+    labelled as such.
+  URL options: ?api=http://host:port · ?model=gesture|force|force_levels|force_change|fatigue|fatigue_single · ?run=example · ?view=terminal · ?source=live (gesture from the board)
 -->
 <style>
 :root{color-scheme:dark;--bg:#10131b;--panel:#171c26;--panel2:#1d2330;--line:#2f3746;--muted:#a4b0c1;--dim:#7d889a;--ink:#eef1f5;
   --mint:#b3f690;--sky:#8fd3ff;--rose:#ff8f9b;--sun:#ffcf7a;--lav:#d5c8fc;--mono:"Cascadia Code",Consolas,monospace}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:radial-gradient(1200px 600px at 85% -10%,#1d3326 0,transparent 60%),var(--bg);color:var(--ink);
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 85% -10%,#1d3326 0,transparent 60%),var(--bg);color:var(--ink);
   font:15px/1.55 "Segoe UI",system-ui,sans-serif}
-a{color:var(--sky)}
-header.top{display:flex;align-items:center;gap:18px;padding:16px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#10131bee;backdrop-filter:blur(6px);z-index:5}
+a{color:var(--sky)}code{font:13px var(--mono);color:#cfd6e2}
+header.top{display:flex;align-items:center;gap:18px;padding:14px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#10131bf2;backdrop-filter:blur(6px);z-index:6}
 .brand{font-weight:700;font-size:18px;color:var(--ink);text-decoration:none}.brand b{color:var(--mint)}
 .crumb{color:var(--muted);font-size:14px}
 header nav{margin-left:auto;display:flex;gap:16px;font-size:14px}header nav a{color:var(--muted);text-decoration:none}header nav a:hover{color:var(--ink)}
-main{max-width:1240px;margin:0 auto;padding:28px 32px 60px}
+main{max-width:1280px;margin:0 auto;padding:26px 32px 60px}
 .eyebrow{font:600 12px var(--mono);letter-spacing:.18em;color:var(--mint);margin:0 0 8px}
 h1{font-size:40px;line-height:1.1;margin:0 0 10px;letter-spacing:-.01em}h1 em{font-style:normal;color:var(--mint)}
-.lede{color:var(--muted);max-width:880px;margin:0 0 22px;font-size:16px}
+.lede{color:var(--muted);max-width:900px;margin:0 0 22px;font-size:16px}
 .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:18px}
 .tag{display:inline-block;font:600 11.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-h2{font-size:21px;margin:4px 0 12px}
-.two{display:grid;grid-template-columns:1.05fr 1fr;gap:18px}.two>.card{margin-bottom:0}.two{margin-bottom:18px}
-@media (max-width:980px){.two{grid-template-columns:1fr}}
-.status{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;grid-row:span 2}
-.seg button{background:transparent;color:var(--muted);border:0;padding:10px 16px;font:600 14px inherit;font-family:inherit;cursor:pointer}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button.on{background:#b3f6901c;color:var(--mint)}.seg button:disabled{opacity:.4;cursor:not-allowed}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dim)}
-.dot.ok{background:var(--mint);box-shadow:0 0 10px var(--mint)}.dot.warn{background:var(--sun)}
-#statusText{margin:0}#modelLine{margin:0;color:var(--muted);font:13px var(--mono)}
-.connect{display:flex;gap:8px;margin-top:10px;grid-column:2}.connect[hidden]{display:none}
-input[type=url]{background:#0d1017;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 10px;font:13px var(--mono);width:250px}
+h2{font-size:21px;margin:4px 0 12px}h3{margin:0 0 6px;font-size:16px}
+.hint{color:var(--dim);font-size:13px;margin:4px 0 0}.err{color:var(--rose)}.ok{color:var(--mint)}
 button.ghost,button.small{background:#0d1017;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
-button.ghost:hover,button.small:hover{border-color:var(--mint)}
-.drop{border:1.5px dashed #46506220;border-color:#465062;border-radius:12px;padding:18px;text-align:center;color:var(--muted);transition:.15s}
+button.ghost:hover,button.small:hover{border-color:var(--mint)}button.ghost:disabled{opacity:.45;cursor:not-allowed}
+input[type=url]{background:#0d1017;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 12px;font:14px var(--mono);width:280px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dim)}
+.dot.ok{background:var(--mint);box-shadow:0 0 10px var(--mint)}.dot.warn{background:var(--sun)}.dot.bad{background:var(--rose)}
+
+/* ---------------------------------------------------------------- connection screen → status bar */
+#gate{transition:opacity .45s ease,transform .55s cubic-bezier(.3,.7,.2,1),max-height .6s ease;max-height:1400px;overflow:hidden;transform-origin:top center}
+#gate.leaving{opacity:0;transform:translateY(-40px) scale(.96);max-height:0}
+.gateGrid{display:grid;grid-template-columns:1fr 1.1fr;gap:18px}@media (max-width:980px){.gateGrid{grid-template-columns:1fr}}
+.radar{position:relative;width:132px;height:132px;margin:6px auto 14px}
+.radar i{position:absolute;inset:0;border-radius:50%;border:2px solid var(--mint);opacity:0;animation:ping 2.4s ease-out infinite}
+.radar i:nth-child(2){animation-delay:.8s}.radar i:nth-child(3){animation-delay:1.6s}
+.radar b{position:absolute;inset:44px;border-radius:50%;background:radial-gradient(circle,#b3f690 0,#4f8a3a 70%);box-shadow:0 0 30px #b3f69077}
+.radar.idle i{animation:none}.radar.idle b{background:#3a4352;box-shadow:none}
+@keyframes ping{0%{transform:scale(.35);opacity:.9}100%{transform:scale(1.15);opacity:0}}
+#gateStatus{text-align:center;font:14px var(--mono);color:var(--muted);min-height:44px;margin:0}
+.connectRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.steps{margin:0;padding-left:20px;color:var(--muted)}.steps li{margin:6px 0}
+.cmd{display:flex;align-items:center;gap:8px;background:#0b0e14;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:6px 0;font:13px var(--mono);color:#cfd6e2;overflow:auto}
+.cmd span{white-space:nowrap}.cmd span::before{content:"$ ";color:var(--dim)}.cmd button{margin-left:auto;flex:none}
+.browserOpt{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);color:var(--muted);font-size:14px}
+#bar{position:sticky;top:57px;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 32px;background:#13201af2;border-bottom:1px solid #35523f;
+  font:13px var(--mono);color:#cfe8c4;transform:translateY(-120%);opacity:0;transition:transform .5s cubic-bezier(.3,.7,.2,1) .25s,opacity .4s .25s}
+#bar.in{transform:none;opacity:1}#bar.browser{background:#2a2414f2;border-color:#5c4f2c;color:#f0e2bd}#bar.lost{background:#2d1a1ef2;border-color:#6b3540;color:#ffd0d6}
+#bar .sp{margin-left:auto;display:flex;gap:8px}
+#app{opacity:0;transition:opacity .5s .3s}#app.in{opacity:1}
+
+/* ---------------------------------------------------------------- model picker */
+.models{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media (max-width:980px){.models{grid-template-columns:repeat(2,1fr)}}
+.mcard{text-align:left;background:#121720;border:1px solid var(--line);border-radius:11px;padding:8px 12px;color:var(--ink);cursor:pointer;font:inherit;display:grid;gap:1px;position:relative}
+.mcard:hover{border-color:#566176}.mcard.on{border-color:var(--mint);background:#18241b;box-shadow:0 0 0 1px var(--mint) inset}
+.mcard b{font-size:15px;padding-right:76px}.mcard small{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mcard code{font-size:11.5px;color:var(--sky)}
+.mcard em{font-style:normal;font:600 10.5px var(--mono);color:var(--sun);margin-left:6px}
+.lv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}@media (max-width:980px){.lv{grid-template-columns:1fr}}
+.cue{position:relative;overflow:hidden;background:#0d1017;border:1px solid var(--line);border-left:6px solid var(--c,#3a4352);border-radius:12px;padding:14px 18px 18px;display:grid;gap:2px}
+.cue small{font:11px var(--mono);color:var(--dim);letter-spacing:.08em;text-transform:uppercase}.cue b{font-size:34px;line-height:1.15;color:var(--ink)}.cue span{color:var(--muted)}
+.cue.hold{background:color-mix(in srgb,var(--c) 18%,#0d1017)}.cue.live b{color:var(--c)}
+.cue i{position:absolute;left:0;bottom:0;height:4px;background:var(--mint)}
+dl.cardlist.small{grid-template-columns:90px 1fr;font-size:13px}
+.lvStatus{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:#0d1017;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--muted);margin-bottom:12px}
+.lvStatus b{color:var(--ink)}.lvStatus .sep{width:1px;height:16px;background:var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:#7d889a}.dot.ok{background:var(--mint);box-shadow:0 0 8px var(--mint)}.dot.bad{background:var(--rose)}
+.chip{font:600 11px var(--mono);font-style:normal;padding:2px 7px;border-radius:5px;color:#0f1a0a;background:#7d889a}.chip.ok{background:#43a047;color:#fff}.chip.bad{background:#e53935;color:#fff}
+.lvGrid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.lvTools{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}.lvTools b{font-size:15px}
+.lv3{display:grid;grid-template-columns:1fr 1fr .9fr;gap:16px;margin-top:14px;align-items:start}
+@media (max-width:980px){.lvGrid,.lv3{grid-template-columns:1fr}}
+table.lvT{width:100%;border-collapse:collapse;font:12.5px var(--mono);color:#cfd6e2}table.lvT td,table.lvT th{border-top:1px solid var(--line);padding:4px 6px;text-align:right}
+table.lvT td:first-child,table.lvT th:first-child{text-align:left;color:var(--dim);font-weight:400}
+.pill{position:absolute;right:10px;top:10px;font:600 11px var(--mono);padding:2px 8px;border-radius:20px;background:#22332a;color:var(--mint)}
+.pill.off{background:#33262a;color:var(--rose)}.pill.na{background:#262b35;color:var(--dim)}
+.off-note{border-left:3px solid var(--rose);background:#ff8f9b10;padding:10px 14px;border-radius:0 10px 10px 0;color:var(--muted);font-size:14px}
+
+/* ---------------------------------------------------------------- input / request */
+.two{display:grid;grid-template-columns:1.05fr 1fr;gap:18px;margin-bottom:18px}.two>.card{margin-bottom:0}@media (max-width:980px){.two{grid-template-columns:1fr}}
+.inHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.inHead h2{margin:0;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.seg.sm button{padding:5px 12px;font-size:13px}
+.exRow{display:flex;gap:8px;align-items:center}.exRow select{flex:1;min-width:0;background:#0d1017;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:13px var(--mono)}
+.exRow select:focus{outline:1px solid var(--mint)}.exRow span{color:var(--dim);font:12px var(--mono);white-space:nowrap}
+.exDesc{font-size:12.5px;line-height:1.45;margin:6px 0 0;color:var(--muted)}
+.fl{font:12px/1.5 var(--mono);color:#cfd6e2;border-top:1px solid var(--line);padding:5px 2px 0;margin-top:8px;display:grid;gap:2px}
+.fl div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fl i{font-style:normal;color:var(--dim);display:inline-block;width:74px}
+#resCard{scroll-margin-top:72px}
+.drop{border:1.5px dashed #465062;border-radius:12px;padding:12px;text-align:center;color:var(--muted);transition:.15s;font-size:14px}
 .drop.over{border-color:var(--mint);background:#b3f6900d;color:var(--ink)}
 .drop label{color:var(--sky);cursor:pointer;text-decoration:underline}.drop input{display:none}
-.exrow{display:flex;align-items:center;gap:12px;margin:12px 0 4px;flex-wrap:wrap}.hint{color:var(--dim);font-size:13px;margin:4px 0 0}
-dl.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 10px}
+.examples{display:grid;gap:6px;margin:12px 0 4px}
+.ex{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;text-align:left;background:#0d1017;border:1px solid var(--line);border-radius:9px;padding:8px 11px;color:var(--ink);cursor:pointer;font:inherit}
+.ex:hover{border-color:var(--mint)}.ex b{font:600 13px var(--mono)}.ex small{grid-column:1/-1;color:var(--muted);font-size:12.5px}.ex span{color:var(--dim);font:12px var(--mono);text-align:right}
+table.files{width:100%;border-collapse:collapse;font:12.5px var(--mono);margin-top:12px}
+table.files td{border-top:1px solid var(--line);padding:5px 6px;color:#cfd6e2;vertical-align:top}table.files td:first-child{color:var(--dim);white-space:nowrap}
+dl.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 8px}
 dl.stats div{background:#0d1017;border:1px solid var(--line);border-radius:9px;padding:7px 10px}
 dl.stats dt{font:11px var(--mono);color:var(--dim);letter-spacing:.08em;text-transform:uppercase}dl.stats dd{margin:0;font-weight:600}
 canvas{width:100%;display:block;border-radius:8px;background:#0d1017;border:1px solid var(--line)}
 .tabs{display:flex;gap:4px;margin-bottom:8px}.tabs button{background:transparent;border:1px solid transparent;color:var(--muted);border-radius:7px;padding:4px 10px;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
 .tabs button.on{border-color:var(--line);color:var(--ink);background:#0d1017}
+#code{max-height:132px}
 pre{margin:0;background:#0b0e14;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.55 var(--mono);color:#cfd6e2;overflow:auto;white-space:pre-wrap;word-break:break-word}
-pre .k{color:var(--sky)}pre .s{color:var(--mint)}pre .n{color:var(--sun)}pre .c{color:var(--dim)}
-.runrow{display:flex;align-items:center;gap:14px;margin-top:14px}
+pre .k,.term .k{color:var(--sky)}pre .s,.term .s{color:var(--mint)}pre .n,.term .n{color:var(--sun)}pre .c,.term .c{color:var(--dim)}
+.runrow{display:flex;align-items:center;gap:14px;margin-top:12px}
 button.run{background:var(--mint);color:#0f1a0a;border:0;border-radius:11px;padding:12px 22px;font:700 16px "Segoe UI",sans-serif;cursor:pointer;box-shadow:0 0 24px #b3f69044}
 button.run:disabled{background:#3a4352;color:#8792a3;box-shadow:none;cursor:not-allowed}
-.respLine{font:600 15px var(--mono);color:var(--muted);margin:0 0 14px}.respLine b{color:var(--mint)}.respLine b.err{color:var(--rose)}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+
+/* ---------------------------------------------------------------- result: visual | terminal */
+.resHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{background:transparent;color:var(--muted);border:0;padding:8px 16px;font:600 14px "Segoe UI",sans-serif;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}.seg button.on{background:#b3f6901c;color:var(--mint)}
+.respLine{font:600 14.5px var(--mono);color:var(--muted);margin:0 0 14px}.respLine b{color:var(--mint)}.respLine b.err{color:var(--rose)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}@media (max-width:980px){.kpis{grid-template-columns:repeat(2,1fr)}}
 .kpi{background:#0d1017;border:1px solid var(--line);border-radius:11px;padding:10px 13px}
 .kpi small{display:block;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.kpi b{display:block;font-size:24px;line-height:1.25}.kpi span{font-size:12.5px;color:var(--muted)}
-@media (max-width:980px){.kpis{grid-template-columns:repeat(2,1fr)}}
-.tl{display:grid;grid-template-columns:92px 1fr;gap:6px 10px;align-items:center;font:12px var(--mono);color:var(--muted)}
-.cells{display:flex;gap:2px;height:26px}.cells i{flex:1;border-radius:3px;cursor:pointer;min-width:2px;position:relative}
+.kpi b{display:block;font-size:22px;line-height:1.25}.kpi span{font-size:12.5px;color:var(--muted)}
+.tl{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;align-items:center;font:12px var(--mono);color:var(--muted)}
+.cells{display:flex;gap:1px;height:24px}.cells i{flex:1;border-radius:2px;cursor:pointer;min-width:1px;position:relative}
 .cells i.sel{outline:2px solid #fff;outline-offset:1px;z-index:1}.cells i.none{background:repeating-linear-gradient(45deg,#232a36 0 3px,#171c26 3px 6px)}
 .cells i.unk{background:#2b3240;box-shadow:inset 0 0 0 1px #6f7b8d}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin:10px 0 0 102px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin:10px 0 0 120px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-.inspect{display:grid;grid-template-columns:260px 1fr;gap:18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.inspect h3{margin:0 0 4px;font-size:17px}.inspect p{margin:2px 0;color:var(--muted);font-size:13.5px}
-.bars{display:grid;gap:6px}.bar{display:grid;grid-template-columns:140px 1fr 52px;gap:10px;align-items:center;font-size:13.5px;color:var(--muted)}
+.inspect{display:grid;grid-template-columns:280px 1fr;gap:18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.inspect p{margin:2px 0;color:var(--muted);font-size:13.5px}
+.bars{display:grid;gap:6px}.bar{display:grid;grid-template-columns:140px 1fr 56px;gap:10px;align-items:center;font-size:13.5px;color:var(--muted)}
 .bar .t{position:relative;height:14px;background:#0d1017;border:1px solid var(--line);border-radius:7px}
-.bar .t b{position:absolute;inset:0 auto 0 0;border-radius:7px}.bar .t u{position:absolute;left:75%;top:-5px;bottom:-5px;border-left:2px dashed #ffcf7a99}
+.bar .t b{position:absolute;inset:0 auto 0 0;border-radius:7px}.bar .t u{position:absolute;top:-5px;bottom:-5px;border-left:2px dashed #ffcf7a99}
 .bar output{font:13px var(--mono);text-align:right}.bar.top{color:var(--ink)}.bar.top output{color:var(--mint)}
-details{margin-top:16px}summary{cursor:pointer;color:var(--muted);font-weight:600}details pre{max-height:420px;margin-top:10px}
-.mon{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}@media (max-width:980px){.mon{grid-template-columns:repeat(3,1fr)}}
+.fingers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 12px}
+.fingers button{background:#0d1017;border:1px solid var(--line);border-radius:9px;padding:4px;cursor:pointer;color:var(--muted);font:11.5px var(--mono);text-align:left}
+.fingers button.on{border-color:var(--mint);color:var(--ink)}.fingers canvas{border:0;background:transparent;height:46px}
+.note{border-left:3px solid var(--sun);background:#ffcf7a0f;padding:10px 14px;border-radius:0 10px 10px 0;color:var(--muted);font-size:14px;margin:12px 0 0}
+table.trials{width:100%;border-collapse:collapse;font:12.5px var(--mono);margin-top:12px}
+table.trials th{color:var(--dim);font-weight:600;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+table.trials td{padding:4px 6px;border-bottom:1px solid #232a36;color:#cfd6e2}table.trials td.h{display:flex;gap:1px}table.trials td.h i{width:12px;height:12px;border-radius:2px}
+.term{background:#07090d;border:1px solid #263041;border-radius:12px;font:13px/1.5 var(--mono);color:#cfd6e2;display:flex;flex-direction:column;height:620px}
+.termBar{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #1c2431;color:var(--dim);font-size:12px}
+.termBar i{width:10px;height:10px;border-radius:50%;background:#3a4352}.termBar i:nth-child(1){background:#ff8f9b}.termBar i:nth-child(2){background:#ffcf7a}.termBar i:nth-child(3){background:#b3f690}
+.termBar span{margin-left:8px}
+#termOut{flex:1;overflow:auto;padding:10px 14px;white-space:pre-wrap;word-break:break-word;margin:0;border:0;background:transparent;border-radius:0}
+#termOut .p{color:var(--mint)}#termOut .q{color:#8fd3ff}#termOut .r{color:#d5c8fc}#termOut .e{color:var(--rose)}#termOut .w{color:var(--sun)}#termOut .g{color:var(--dim)}
+#termForm{display:flex;gap:8px;align-items:center;border-top:1px solid #1c2431;padding:8px 14px}
+#termForm label{color:var(--mint);white-space:nowrap}#termIn{flex:1;background:transparent;border:0;outline:0;color:var(--ink);font:13px var(--mono)}
+.mon{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media (max-width:980px){.mon{grid-template-columns:repeat(2,1fr)}}
 ul.watch{margin:14px 0 0;padding-left:18px;color:var(--muted)}ul.watch li{margin:3px 0}ul.watch b{color:var(--ink)}
-dl.cardlist{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;margin:0}dl.cardlist dt{color:var(--dim);font:12.5px var(--mono)}dl.cardlist dd{margin:0}
-.note{border-left:3px solid var(--sun);background:#ffcf7a0f;padding:10px 14px;border-radius:0 10px 10px 0;color:var(--muted);font-size:14px}
-.err{color:var(--rose)}
+dl.cardlist{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;margin:0}dl.cardlist dt{color:var(--dim);font:12.5px var(--mono)}dl.cardlist dd{margin:0;word-break:break-word}
 footer{color:var(--dim);font-size:13px;margin-top:26px}
+@media (prefers-reduced-motion:reduce){#gate,#bar,#app{transition:none}.radar i{animation:none}}
 </style>
 <body>
 <header class="top">
-  <a class="brand" href="https://miemiess.github.io/EMG-Insight/project.html"><b>∿</b> EMGInsight</a><span class="crumb">Gesture model · live inference demo</span>
+  <a class="brand" href="https://miemiess.github.io/EMG-Insight/project.html"><b>∿</b> EMGInsight</a><span class="crumb">Model service · live inference</span>
   <nav><a id="docsLink" href="#" target="_blank" rel="noopener" hidden>API docs (Swagger) ↗</a>
     <a href="https://github.com/miemiess/EMG-Insight/tree/main/src/emginsight/serving" target="_blank" rel="noopener">Service code ↗</a>
     <a href="https://github.com/miemiess/EMG-Insight/actions/workflows/ci-cd.yml" target="_blank" rel="noopener">CI/CD ↗</a></nav>
 </header>
+<div id="bar" hidden><span id="barText"></span><span class="sp"><button class="small" id="barRetry" type="button" hidden>Connect to a server</button><button class="small" id="barOff" type="button">Disconnect</button></span></div>
+
 <main>
-  <p class="eyebrow">SERVING · HOW THE TRAINED MODEL IS CONSUMED</p>
-  <h1>Recognise gestures in a <em>raw EMG file</em></h1>
-  <p class="lede">Send a UCI recording (8 forearm channels, about 1 kHz). The service cuts it into 200 ms windows, turns each window into
-    24 features, standardises them with the training statistics, averages 100 trees and answers “unknown” below 0.75 confidence —
-    one JSON answer per window.</p>
-
-  <section class="card status">
-    <div class="seg" role="tablist" aria-label="Where the model runs">
-      <button id="bServer" data-b="server" type="button">FastAPI server</button><button id="bBrowser" data-b="browser" type="button">In this browser</button>
+  <!-- ============================================================ 0 · connection screen -->
+  <section id="gate">
+    <p class="eyebrow">SERVING · HOW THE TRAINED MODELS ARE CONSUMED</p>
+    <h1>Connect to the <em>model service</em></h1>
+    <p class="lede">This page sends real recordings to the project's FastAPI service and shows what comes back. Start the service on this
+      computer; the page connects as soon as it answers <code>GET /health</code>, then lists every model the service has loaded.</p>
+    <div class="gateGrid">
+      <section class="card">
+        <div class="radar idle" id="radar"><i></i><i></i><i></i><b></b></div>
+        <p id="gateStatus">Not connected.</p>
+        <div class="connectRow"><input type="url" id="apiUrl" value="http://localhost:8000" aria-label="API address">
+          <button class="small" id="connectBtn" type="button">Connect</button></div>
+        <div class="browserOpt" id="browserOpt" hidden>No server at hand? <button class="ghost" id="browserBtn" type="button">Run the gesture model in this browser</button>
+          <p class="hint">Uses the exported forest of the same model file (same answer on every window), without HTTP; the other five models need the service.</p></div>
+      </section>
+      <section class="card"><span class="tag">Start the service</span><h2>From a clone of the repository</h2>
+        <ol class="steps">
+          <li>Python (all models whose files are present):
+            <div class="cmd"><span>pip install -e ".[api]"</span><button class="small" data-copy type="button">copy</button></div>
+            <div class="cmd"><span>uvicorn emginsight.serving.app:app --port 8000</span><button class="small" data-copy type="button">copy</button></div></li>
+          <li>or Docker (the image carries the gesture and four-muscle fatigue models):
+            <div class="cmd"><span>docker build -f deploy/api/Dockerfile -t emginsight-api .</span><button class="small" data-copy type="button">copy</button></div>
+            <div class="cmd"><span>docker run -p 8000:8000 emginsight-api</span><button class="small" data-copy type="button">copy</button></div></li>
+          <li>The gesture and four-muscle fatigue models are in the repository. The other four files (finger force, force levels, force change,
+            biceps fatigue) are on the project's Google Drive (final report, Appendix A.1); put them under <code>results/runs/</code>.
+            Example inputs for those tasks: <code>python deploy/api/examples/make_local_examples.py</code> (needs the public datasets in <code>data/raw/</code>).</li>
+        </ol>
+      </section>
     </div>
-    <p id="statusText"><span class="dot"></span>Looking for the model…</p>
-    <p id="modelLine"></p>
-    <div class="connect" id="connect" hidden><input type="url" id="apiUrl" value="http://localhost:8000" aria-label="API address">
-      <button class="small" id="connectBtn" type="button">Connect to FastAPI</button><span class="hint" id="connectNote">Start it with <code>docker run -p 8000:8000 emginsight-api</code></span></div>
   </section>
 
-  <div class="two">
-    <section class="card"><span class="tag">1 · Input</span><h2 id="fileName">Choose a recording</h2>
-      <div class="drop" id="drop">Drop a UCI <b>.txt / .csv</b> file here or <label>browse<input type="file" id="file" accept=".txt,.csv"></label>
-        <p class="hint">Columns <code>channel1 … channel8</code>; optional <code>time</code> (ms) and <code>class</code> (0–7, enables scoring).</p></div>
-      <div class="exrow"><button class="ghost" id="useExample" type="button">Use example · uci_p09_rest_fist.txt</button>
-        <span class="hint">Test participant 09, never used in training: rest, then a fist (5 s).</span></div>
-      <dl class="stats" id="fileStats" hidden></dl>
-      <canvas id="wave" width="1100" height="250" hidden></canvas>
-      <p class="hint err" id="fileErr"></p>
+  <!-- ============================================================ the workspace, shown once connected -->
+  <div id="app" hidden>
+    <section class="card"><span class="tag">1 · Model</span><h2>Choose one of the trained models</h2>
+      <div class="models" id="models"></div></section>
+
+    <div id="offNote" class="off-note" hidden></div>
+    <div class="two" id="work">
+      <section class="card"><span class="tag">2 · Input</span>
+        <div class="inHead"><h2 id="inTitle">Choose a recording</h2>
+          <div class="seg sm" id="srcSeg" role="tablist" aria-label="Input source"><button data-s="example" class="on" type="button">Example</button><button data-s="custom" type="button">Custom file</button><button data-s="live" type="button" id="srcLiveBtn" hidden>Live device</button></div></div>
+        <div id="srcExample"><div class="exRow"><select id="exSel" aria-label="Example input"></select><span id="exSize"></span></div><p class="exDesc" id="exDesc"></p></div>
+        <div id="srcLive" hidden>
+          <div class="exRow"><select id="portSel" aria-label="Serial port"></select><button class="small" id="portRefresh" type="button" title="List the serial ports again">↻</button><button class="small" id="devConnect" type="button">Connect</button></div>
+          <p class="exDesc" id="devLine"></p>
+          <div class="exRow" style="margin-top:8px"><select id="devRate" aria-label="Sampling rate"></select><select id="devRange" aria-label="Range"></select><select id="devInput" aria-label="Input"></select><button class="small" id="devApply" type="button">Apply</button><button class="small" id="devStream" type="button">Stop stream</button></div>
+          <div class="exRow" style="margin-top:8px"><span>rounds</span><select id="calRounds" aria-label="Calibration rounds" style="flex:none;width:64px"><option>1</option><option selected>2</option><option>3</option></select><button class="small" id="calBtn" type="button">Calibrate</button></div>
+          <p class="exDesc" id="calLine"></p>
+          <div class="exRow" id="savedRow" style="margin-top:6px" hidden><span class="exDesc" id="savedLine" style="flex:1;margin:0"></span><button class="small" id="devLoad" type="button">Use saved</button><button class="small" id="devForget" type="button" title="Delete the saved calibration from this computer">Forget</button></div></div>
+        <div id="srcCustom" hidden><div class="drop" id="drop"><span id="dropText"></span> or <label>browse<input type="file" id="file"></label>
+          <p class="hint" id="dropHint"></p></div></div>
+        <div id="inInfo"></div>
+        <p class="hint err" id="fileErr"></p>
+      </section>
+      <section class="card"><span class="tag">3 · Request</span><h2 id="reqLine"></h2>
+        <div class="tabs" id="tabs"><button class="on" data-t="curl" type="button">curl</button><button data-t="python" type="button">Python</button><button data-t="http" type="button">HTTP</button></div>
+        <pre id="code"></pre>
+        <div class="runrow"><button class="run" id="run" type="button" disabled>▶ Run inference</button><span class="hint" id="runNote"></span></div>
+      </section>
+    </div>
+
+    <section class="card" id="resCard">
+      <div class="resHead"><div><span class="tag">4 · Result</span><h2 id="resTitle">Response</h2></div>
+        <div class="seg" role="tablist" aria-label="Result view"><button data-v="visual" class="on" type="button">Visual</button><button data-v="terminal" type="button">Terminal</button></div></div>
+      <div id="visual"><p class="hint" id="visualEmpty">Run the model to see its answer here. The <b>Terminal</b> view prints the same request and the raw response.</p><div id="visualBody"></div>
+        <div id="waveBox" hidden><h3 style="margin-top:16px">Input signal · 8 channels (the selected window is outlined)</h3><canvas id="wave" width="1100" height="190"></canvas></div></div>
+      <div id="terminal" hidden>
+        <div class="term"><div class="termBar"><i></i><i></i><i></i><span id="termTitle">emginsight — HTTP session</span></div>
+          <pre id="termOut"></pre>
+          <form id="termForm" autocomplete="off"><label id="termPrompt">$</label><input id="termIn" spellcheck="false" aria-label="Terminal command" placeholder="type help"></form></div>
+        <p class="hint">Every line comes from this session: the request this browser sent, the response headers the server returned (including the SHA-256 of the bytes it received), the raw JSON, and the server's own log lines from <code>GET /logs</code> — the same lines its console prints.</p>
+      </div>
     </section>
-    <section class="card"><span class="tag">2 · Request</span><h2 id="reqLine">POST /gesture/predict-file</h2>
-      <div class="tabs" id="tabs"><button class="on" data-t="curl" type="button">curl</button><button data-t="python" type="button">Python</button><button data-t="http" type="button">HTTP</button></div>
-      <pre id="code"></pre>
-      <div class="runrow"><button class="run" id="run" type="button" disabled>▶ Run inference</button><span class="hint" id="runNote">Choose a recording first.</span></div>
-    </section>
+
+    <section class="card"><span class="tag">5 · Monitoring</span><h2 id="monTitle">What the running service reports</h2>
+      <div class="mon" id="mon"></div><div class="bars" id="monShare" style="margin-top:12px"></div><ul class="watch" id="watch"></ul></section>
+
+    <section class="card"><span class="tag">Model card</span><h2 id="cardTitle">What answers the request</h2><dl class="cardlist" id="card"></dl></section>
   </div>
-
-  <section class="card" id="respCard" hidden><span class="tag">3 · Response</span><h2>One answer per 200 ms window</h2>
-    <p class="respLine" id="respLine"></p>
-    <div class="kpis" id="kpis"></div>
-    <div class="tl"><span>prediction</span><div class="cells" id="predCells"></div><span id="labRowName">label</span><div class="cells" id="labCells"></div></div>
-    <div class="legend" id="legend"></div>
-    <div class="inspect"><div id="winInfo"></div><div class="bars" id="bars"></div></div>
-    <details><summary>Raw JSON response</summary><pre id="json"></pre></details>
-  </section>
-
-  <section class="card"><span class="tag">4 · Monitoring</span><h2 id="monTitle">What the running service reports</h2>
-    <div class="mon" id="mon"></div>
-    <ul class="watch">
-      <li><b>Latency</b> — milliseconds per window and per request; a window must be answered well within its own 200 ms.</li>
-      <li><b>Drift signals</b> — the share of “unknown” and low-confidence (&lt; 0.5) windows rises when the inputs stop looking like the training people.</li>
-      <li><b>Input checks</b> — 8 channels, about 1 kHz, finite values, file size limit; bad files get a 4xx answer and count as errors.</li>
-      <li><b>Accuracy</b> — needs labelled feedback from real users; without labels a deployed service can only watch the signals above.</li>
-    </ul>
-  </section>
-
-  <section class="card"><span class="tag">Model card</span><h2>What answers the request</h2><dl class="cardlist" id="card"></dl></section>
-
-  <p class="note">A score on one 5-second file is not the model's accuracy. Across seven held-out people the model reached 0.773 macro-F1
-    (77.6% accuracy) on six gestures; with the 0.75 threshold about 59 of 100 windows are answered and 93.6% of those are correct.</p>
   <footer>EMGInsight · Group 12 · Production Ready ML · the API is src/emginsight/serving/app.py, packaged by deploy/api/Dockerfile and tested on every push.</footer>
 </main>
-<!-- optional on a static site: example + model card exported from the API, and the exported forest; missing when served by the API -->
+<!-- optional on a static site: gesture example + model card exported from the API, and the exported forest; missing when served by the API -->
 <script src="assets/present/api-example.js"></script>
 <script src="data/simulator-data.js"></script>
 <script src="js/simulation.js"></script>
 <script>
 "use strict";
 (() => {
-  const NAMES = {0: "unknown", 1: "rest", 2: "fist", 3: "wrist flexion", 4: "wrist extension", 5: "radial deviation", 6: "ulnar deviation"};
-  const COL = {"unknown": "#2b3240", "rest": "#78909c", "fist": "#ff8f9b", "wrist flexion": "#8fd3ff", "wrist extension": "#b3f690",
-               "radial deviation": "#ffcf7a", "ulnar deviation": "#d5c8fc"};
+  // ================================================================ catalogue of the six models (static text; status comes from /health)
+  const MODELS = {
+    gesture: {title: "Gesture recognition", short: "UCI · 8 ch → 6 gestures + unknown", data: "UCI EMG for Gestures · 8 forearm channels · ~1 kHz", out: "6 gestures + “unknown”, one answer per 200 ms",
+      endpoint: "/gesture/predict-file", accept: ".txt,.csv", drop: "Drop a UCI <b>.txt / .csv</b> recording here",
+      hint: "Columns channel1 … channel8; optional time (ms) and class (0–7, enables scoring).",
+      reproduce: "python -m emginsight.gesture.experiment → results/runs/gesture/gesture_model.joblib (also tracked in deploy/api/models/)",
+      watch: [["Latency", "milliseconds per window; a window must be answered well within its own 200 ms."],
+              ["Drift signals", "the share of “unknown” and low-confidence (< 0.5) windows rises when inputs stop looking like the training people."],
+              ["Input checks", "8 channels, about 1 kHz, finite values, size limit; bad files get a 4xx answer and count as errors."]]},
+    force: {title: "Ten-finger force", short: "putEMG · 24 ch → 10 finger forces", data: "putEMG-Force · 24 channels · 5120 Hz", out: "10 finger forces every 100 ms (+ three force levels)",
+      endpoint: "/force/predict-file", accept: ".csv", drop: "Drop a putEMG-Force <b>.csv</b> here",
+      hint: "Columns EMG_1 … EMG_24; optional FORCE_1 … FORCE_10 and FORCE_MVC (enable scoring) and TRAJ_* (rest check). The first 4 s must be rest.",
+      reproduce: "python -m emginsight.force.regression → results/runs/force/force_model.joblib (Google Drive, final report A.1)",
+      watch: [["Rest drift", "the first 4 s of rest are compared with the training records; ≥ 6 channels beyond 3 SD raises a warning."],
+              ["Latency", "milliseconds per 100 ms step."], ["Units", "raw putEMG force units relative to rest, not newtons; personal calibration converts them."]]},
+    force_levels: {title: "Force levels", short: "putEMG · 24 ch → rest / light / heavy", data: "putEMG-Force · same input as finger force", out: "rest / light (~25 % MVC) / heavy (~50 % MVC)",
+      endpoint: "/force/predict-file", same: "force",
+      reproduce: "python -m emginsight.force.levels → results/runs/force/force_level_model.joblib (Google Drive, final report A.1)",
+      watch: [["Level shares", "a recording that stays at “rest” while the person presses points to electrode or gain problems."],
+              ["Scoring", "with FORCE_MVC in the file the response scores the levels against the measured force."]]},
+    force_change: {title: "Two-visit force change", short: "putEMG · two visits → signed change", data: "putEMG-Force · two visits of one person", out: "one signed change of force between the visits",
+      endpoint: "/force-change/predict-file", accept: ".csv", multiple: true, drop: "Drop <b>visits.csv</b> and the <b>recordings</b> it names here",
+      hint: "visits.csv: patient,protocol,date,record,start_s,end_s (two dates, one protocol: traj4-20 or traj4-40). Recordings: EMG_1 … EMG_24, rest in the first 4 s.",
+      reproduce: "python -m emginsight.force.change_experiment → results/runs/force/force_change_model.joblib (needs the force model; Google Drive, A.1)",
+      watch: [["Per-hold spread", "estimates within one day should agree; a wide spread means the change is not reliable."],
+              ["Protocol", "only the two protocols the model was fitted on are accepted."]]},
+    fatigue: {title: "Fatigue · four muscles", short: "Zenodo · 4 muscles → fatigue level", data: "Zenodo · biceps + 3 deltoids, one side · 1259 Hz", out: "not tired / transition / tired every 2 s",
+      endpoint: "/fatigue/predict-file", accept: ".csv", drop: "Drop a Zenodo trial <b>.csv</b> here",
+      hint: "Four same-side muscle columns “… : EMG n [V]”, each preceded by its X [s] time column.",
+      reproduce: "python -m emginsight.fatigue.full_dataset → results/runs/fatigue/full_dataset/fatigue_model.joblib (also in deploy/api/models/)",
+      watch: [["Baseline", "in cross-validation it did not beat “elapsed time only” (0.496 vs 0.526 macro-F1): treat it as a research signal."],
+              ["Level shares", "a whole trial called “tired” from the start is a warning sign (see the trial 1 example)."]]},
+    fatigue_single: {title: "Fatigue · biceps only", short: "Zenodo · biceps → fatigue level", data: "Zenodo · right biceps, one channel · 1259 Hz", out: "not tired / transition / tired every 2 s",
+      endpoint: "/fatigue-single/predict-file", accept: ".csv", drop: "Drop a Zenodo trial <b>.csv</b> here",
+      hint: "Needs the column “R BICEPS BRACHII: EMG 1 [V]” and the time column before it.",
+      reproduce: "python -m emginsight.fatigue.single_channel → results/runs/fatigue/single_channel_biceps/model.npz (Google Drive, A.1)",
+      watch: [["Scope", "two held-out people only; offline evaluation, not a diagnosis."], ["Sampling", "1259 Hz required; other hardware must be validated first."]]},
+  };
+  const ORDER = Object.keys(MODELS);
+  const reqTask = t => MODELS[t].same || t;
+  const statsTask = t => reqTask(t);
+  const GNAMES = {0: "unknown", 1: "rest", 2: "fist", 3: "wrist flexion", 4: "wrist extension", 5: "radial deviation", 6: "ulnar deviation"};
+  const GCOL = {"unknown": "#2b3240", "rest": "#78909c", "fist": "#ff8f9b", "wrist flexion": "#8fd3ff", "wrist extension": "#b3f690",
+                "radial deviation": "#ffcf7a", "ulnar deviation": "#d5c8fc"};
+  const LCOL = {rest: "#78909c", light: "#ffcf7a", heavy: "#ff8f9b"};
+  const FCOL = {"not tired": "#b3f690", transition: "#ffcf7a", tired: "#ff8f9b"};
   const LOW_CONFIDENCE = 0.5;                       // emginsight.gesture.predict.LOW_CONFIDENCE
-  const EX = window.API_EXAMPLE || null;            // static site: example file + GET /models of the API
+  const EX = window.API_EXAMPLE || null;            // static site: gesture example + GET /models of the API
   const SIM = window.EMG_SIMULATOR || null;         // static site: exported forest (same model file as the API)
   const CAN_BROWSER = !!(SIM && typeof inferGesture === "function");
   const q = new URLSearchParams(location.search);
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
-  const pct = v => (100 * v).toFixed(v > 0 && v < .1 ? 1 : 0) + "%";
+  const pct = v => v == null ? "—" : (100 * v).toFixed(v > 0 && v < .1 ? 1 : 0) + "%";
+  const pct1 = v => v == null ? "—" : (100 * v).toFixed(1) + "%";   // 模型卡上的测试指标保留一位小数
+  const bytes = n => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : n >= 1e3 ? (n / 1e3).toFixed(1) + " kB" : n + " B";
+  const num = (v, d = 2) => v == null ? "—" : Number(v).toFixed(d);
+  const sameOrigin = /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname);
+  const AUTO = location.protocol === "file:" || sameOrigin || !!q.get("api");
 
-  let api = null;            // {base, health, models} of a connected FastAPI server
-  let backend = null;        // "server" | "browser"
-  let input = null;          // {name, text, parsed}
-  let result = null, selected = 0;
+  let api = null;            // {base, health, models, examples}
+  let mode = null;           // "server" | "browser"
+  let task = ORDER.includes(q.get("model")) ? q.get("model") : "gesture";
+  const inputs = {};         // per request task: {files: [{name, blob, bytes, sha, role}], parsed?, source}
+  const source = {};         // per request task: "example" | "custom" | "live" (gesture only); examples are the default
+  if (q.get("source") === "live") source.gesture = "live";
+  const exPick = {};         // per request task: index of the chosen example
+  const autoTried = {};      // per request task: the default example was already loaded once
+  const results = {};        // per request task: last result
+  let view = "visual", selected = 0, finger = 0, logSeq = 0, busy = false;
   const session = {requests: 0, errors: 0, windows: 0, seconds: 0, unknown: 0, low: 0};
 
-  // ------------------------------------------------------------------ the model's contract (from GET /models, or the exported card)
-  const card = () => (api && api.models) || (EX && EX.models) || null;
-  const prep = () => (card() && card().preprocessing) || {window_size: 200, step_size: 100, max_gap_ms: 20};
-  const threshold = () => (card() && card().reject_threshold) || 0.75;
-
-  // ------------------------------------------------------------------ server discovery
+  // ================================================================ HTTP helpers
   async function getJSON(url, ms = 2500) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     try {
@@ -187,55 +340,261 @@ footer{color:var(--dim);font-size:13px;margin-top:26px}
       return await r.json();
     } finally { clearTimeout(t); }
   }
+  async function sha256(blob) {
+    if (!(window.crypto && crypto.subtle)) return null;
+    const h = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // ================================================================ 0 · connection screen
+  let poll = null, attempts = 0, beat = null, misses = 0;
   async function connect(base) {
     base = base.replace(/\/+$/, "");
     const health = await getJSON(base + "/health");
-    if (!health.models || !health.models.gesture) throw new Error("the gesture model is not loaded on this server");
     const models = await getJSON(base + "/models");
-    api = {base, health, models: models.gesture};
+    let examples = [];
+    try { examples = await getJSON(base + "/demo/examples"); } catch (e) { examples = []; }
+    api = {base, health, models, examples};
+    try { logSeq = (await getJSON(base + "/logs")).last || 0; } catch (e) { logSeq = 0; }
     return api;
   }
-  async function discover() {
-    const tries = [];
-    if (q.get("api")) tries.push(q.get("api"));
-    // served by the API itself (http://host:8000/demo) → same origin; a local file → look for a local server.
-    // A public static site does not probe the visitor's machine; it offers the Connect button instead.
-    if (/^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname)) tries.push(location.origin);
-    if (location.protocol === "file:") tries.push("http://localhost:8000");
-    for (const base of [...new Set(tries)]) { try { return await connect(base); } catch (e) { /* try the next one */ } }
-    return null;
+  function gateText(html, live) { $("gateStatus").innerHTML = html; $("radar").classList.toggle("idle", !live); }
+  async function tick() {
+    const url = $("apiUrl").value.trim();
+    attempts++;
+    gateText(`Waiting for <b>${esc(url)}</b> …<br><span class="hint">attempt ${attempts} · retrying every 2 s</span>`, true);
+    try { await connect(url); stopPoll(); enter("server"); }
+    catch (e) { gateText(`Waiting for <b>${esc(url)}</b> …<br><span class="hint">attempt ${attempts} · no answer yet (${esc(e.name === "AbortError" ? "timeout" : e.message || e)}) · retrying every 2 s</span>`, true); }
   }
+  function startPoll() { stopPoll(); attempts = 0; tick(); poll = setInterval(tick, 2000); }
+  function stopPoll() { if (poll) clearInterval(poll); poll = null; }
+  $("connectBtn").onclick = startPoll;
+  $("apiUrl").addEventListener("keydown", e => { if (e.key === "Enter") startPoll(); });
+  $("browserBtn").onclick = () => { stopPoll(); enter("browser"); };
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
+    navigator.clipboard && navigator.clipboard.writeText(b.previousElementSibling.textContent);
+    b.textContent = "copied"; setTimeout(() => { b.textContent = "copy"; }, 1200);
+  });
 
-  // ------------------------------------------------------------------ status and backend switch
-  function setBackend(b) {
-    backend = b;
-    $("bServer").classList.toggle("on", b === "server"); $("bBrowser").classList.toggle("on", b === "browser");
-    $("bServer").disabled = !api; $("bBrowser").disabled = !CAN_BROWSER;
-    $("connect").hidden = !!api;
-    const c = card();
-    if (b === "server") {
-      $("statusText").innerHTML = `<span class="dot ok"></span><b>Connected to the FastAPI service</b> at <code>${esc(api.base)}</code> · API ${esc(api.health.version)} · scikit-learn ${esc(api.health.sklearn)} · requests go to the real endpoint.`;
+  function enter(m) {
+    mode = m;
+    const gate = $("gate");
+    gate.classList.add("leaving");
+    setTimeout(() => { gate.hidden = true; }, 600);
+    $("bar").hidden = false; requestAnimationFrame(() => $("bar").classList.add("in"));
+    $("app").hidden = false; requestAnimationFrame(() => $("app").classList.add("in"));
+    if (m === "server") {
       $("docsLink").href = api.base + "/docs"; $("docsLink").hidden = false;
-    } else if (b === "browser") {
-      $("statusText").innerHTML = `<span class="dot warn"></span><b>No server connected — running in this browser.</b> The exported forest is the same model file the API loads${c ? ` (SHA-256 ${esc(c.sha256.slice(0, 12))}…)` : ""} and gives the same answer on every window; the response follows the API's JSON schema. Start the API to send real HTTP requests.`;
-      $("docsLink").hidden = true;
+      if (!available(task)) task = ORDER.find(available) || task;
+      termLine(`<span class="g">connected to ${esc(api.base)} · API ${esc(api.health.version)} · scikit-learn ${esc(api.health.sklearn)} · ${loadedCount()}/6 models loaded</span>`);
+      beat = setInterval(heartbeat, 5000);
     } else {
-      $("statusText").innerHTML = `<span class="dot"></span><b>No model available.</b> Start the API (<code>docker run -p 8000:8000 emginsight-api</code>) and connect, or open this page from the project's web site.`;
+      task = "gesture";
+      termLine(`<span class="w">browser mode · no HTTP · the gesture model runs here with the exported forest of the same model file</span>`);
     }
-    $("modelLine").textContent = c ? `${c.model_class} · ${c.features} × ${c.preprocessing.channels} channels · window ${c.preprocessing.window_size} / step ${c.preprocessing.step_size} samples · reject < ${c.reject_threshold} · ${c.file} · SHA-256 ${c.sha256.slice(0, 16)}…` : "";
-    renderCode(); renderCard(); renderMonitoring(); updateRun();
+    renderBar(); renderModels(); select(task);
+    if (q.get("run") === "example") runExample();
   }
-  $("bServer").onclick = () => api && setBackend("server");
-  $("bBrowser").onclick = () => CAN_BROWSER && setBackend("browser");
-  $("connectBtn").onclick = async () => {
-    $("connectNote").textContent = "Connecting…";
-    try { await connect($("apiUrl").value); setBackend("server"); }
-    catch (e) { $("connectNote").innerHTML = `<span class="err">Could not reach ${esc($("apiUrl").value)}/health (${esc(e.message || e)}).</span> Is the container running?`; }
-  };
+  function leave() {
+    clearInterval(beat); beat = null; mode = null; api = null;
+    if (LV.timer) { clearInterval(LV.timer); LV.timer = null; }
+    $("bar").classList.remove("in"); $("app").classList.remove("in");
+    setTimeout(() => { $("bar").hidden = $("app").hidden = true; }, 500);
+    const gate = $("gate"); gate.hidden = false;
+    requestAnimationFrame(() => gate.classList.remove("leaving"));
+    $("docsLink").hidden = true;
+    gateText("Disconnected. Press Connect to try again.", false);
+  }
+  $("barOff").onclick = () => { leave(); };
+  $("barRetry").onclick = () => { leave(); startPoll(); };
+  async function heartbeat() {
+    try {
+      api.health = await getJSON(api.base + "/health");
+      misses = 0; renderBar(); renderModels();
+    } catch (e) {
+      misses++;
+      renderBar(`connection lost (${misses}/3) — retrying`);
+      if (misses >= 3) { termLine(`<span class="e">lost the connection to ${esc(api.base)}</span>`); leave(); startPoll(); }
+    }
+  }
+  const loadedCount = () => api ? Object.values(api.health.models).filter(Boolean).length : 0;
+  function renderBar(problem) {
+    const bar = $("bar");
+    bar.classList.toggle("browser", mode === "browser"); bar.classList.toggle("lost", !!problem);
+    $("barRetry").hidden = mode !== "browser";
+    $("barOff").hidden = mode !== "server";
+    if (mode === "server") {
+      const up = api.health.uptime_s, upText = up >= 3600 ? `${(up / 3600).toFixed(1)} h` : up >= 60 ? `${Math.floor(up / 60)} min` : `${Math.round(up)} s`;
+      $("barText").innerHTML = problem ? `<span class="dot bad"></span>${esc(problem)}`
+        : `<span class="dot ok"></span>Connected · <b>${esc(api.base)}</b> · API ${esc(api.health.version)} · scikit-learn ${esc(api.health.sklearn)} · ${loadedCount()}/6 models loaded · up ${upText}`;
+    } else {
+      $("barText").innerHTML = `<span class="dot warn"></span>Browser mode · gesture model only, computed in this browser (no HTTP)`;
+    }
+  }
 
-  // ------------------------------------------------------------------ input: parse like emginsight.gesture.predict.read_input
+  // ================================================================ 1 · model picker
+  function available(t) {
+    if (mode === "browser") return t === "gesture" && CAN_BROWSER;
+    if (!api) return false;
+    return !!api.health.models[t] && (!MODELS[t].same || !!api.health.models[MODELS[t].same]);
+  }
+  function renderModels() {
+    $("models").innerHTML = ORDER.map(t => {
+      const m = MODELS[t], ok = available(t);
+      const c = api && api.models[t];
+      const pill = ok ? `<span class="pill">${mode === "browser" ? "in browser" : "loaded"}</span>` : `<span class="pill ${mode === "browser" ? "na" : "off"}">${mode === "browser" ? "needs API" : "not loaded"}</span>`;
+      const tip = `${m.data}\n→ ${m.out}\nPOST ${m.endpoint}${c && c.sha256 ? `\nSHA-256 ${c.sha256}` : ""}`;
+      return `<button class="mcard ${t === task ? "on" : ""}" data-t="${t}" type="button" title="${esc(tip)}">${pill}<b>${esc(m.title)}${t === "gesture" && mode === "server" ? "<em>+ LIVE</em>" : ""}</b><small>${esc(m.short)}</small></button>`;
+    }).join("");
+  }
+  $("models").onclick = e => { const b = e.target.closest(".mcard"); if (b) select(b.dataset.t); };
+
+  function select(t) {
+    task = t;
+    const u = new URL(location.href); u.searchParams.set("model", t); history.replaceState(null, "", u);
+    renderModels();
+    const ok = available(t), m = MODELS[t];
+    $("offNote").hidden = ok;
+    if (!ok) {
+      const err = api && api.health.errors && (api.health.errors[t] || (m.same && api.health.errors[m.same]));
+      $("offNote").innerHTML = mode === "browser"
+        ? `<b>${esc(m.title)}</b> runs only on the service. Start it (see the connection screen) and press <b>Connect to a server</b>.`
+        : `<b>${esc(m.title)} is not loaded on ${esc(api.base)}.</b> ${err ? `Reason: <code>${esc(err)}</code>. ` : ""}Put the model file in place and restart the service: <code>${esc(m.reproduce)}</code>.`;
+    }
+    $("work").hidden = !ok;
+    renderInput(); renderCode(); renderResult(); renderMonitoring(); renderCard();
+    $("termPrompt").textContent = mode === "browser" ? "browser $" : `${api ? api.base.replace(/^https?:\/\//, "") : ""} [${t}] $`;
+  }
+
+  // ================================================================ 2 · input
+  function renderInput() {
+    const t = reqTask(task), m = MODELS[t], inp = inputs[t];
+    $("dropText").innerHTML = m.drop; $("dropHint").textContent = m.hint;
+    $("file").accept = m.accept; $("file").multiple = !!m.multiple;
+    const exs = examplesFor(t);
+    const liveOk = t === "gesture" && mode === "server";
+    $("srcLiveBtn").hidden = !liveOk;
+    if (source[t] === "live" && !liveOk) source[t] = null;
+    const src = source[t] || (exs.length ? "example" : "custom");
+    $("srcLive").hidden = src !== "live";
+    if (src === "live") {
+      $("srcSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === "live"));
+      $("srcExample").hidden = $("srcCustom").hidden = true; $("inInfo").innerHTML = ""; $("waveBox").hidden = true;
+      liveSync(); liveRender(); updateRun(); return;
+    }
+    liveSync();
+    $("srcSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === src));
+    $("srcExample").hidden = src !== "example"; $("srcCustom").hidden = src !== "custom";
+    const k = Math.min(exPick[t] || 0, Math.max(0, exs.length - 1)), x = exs[k];
+    $("exSel").innerHTML = exs.length ? exs.map((e, i) => `<option value="${i}" ${i === k ? "selected" : ""}>${esc(e.name)}${e.files.length > 1 ? ` (+${e.files.length - 1} files)` : ""}</option>`).join("") : "<option>no example on this server</option>";
+    $("exSel").disabled = !exs.length;
+    $("exSize").textContent = x && x.bytes ? bytes(x.bytes) : "";
+    $("exDesc").innerHTML = x ? esc(x.description) : mode === "server"
+      ? `No example for this model on the server: run <code>python deploy/api/examples/make_local_examples.py</code> (needs the datasets in data/raw/) and restart the service, or switch to <b>Custom file</b>.` : "";
+    $("inTitle").textContent = inp ? (t === "force_change" ? `${inp.files.length} files` : inp.files[0].name) : src === "example" ? "Choose an example" : "Upload a recording";
+    $("inTitle").title = inp ? inp.files.map(f => f.name).join(", ") : "";
+    const rows = inp ? inp.files.map(f => `<div title="${esc(f.name)} · sha256 ${esc(f.sha || "")}"><i>${esc(f.role || "file")}</i>${esc(f.name)} · ${bytes(f.bytes)} · <span class="c">sha256 ${f.sha ? esc(f.sha.slice(0, 12)) + "…" : "n/a"}</span></div>`).join("") : "";
+    const check = inp ? (t === "gesture" && inp.parsed ? statsLine(inp.parsed) : inp.check || "") : "";
+    $("inInfo").innerHTML = rows ? `<div class="fl">${rows}</div><p class="hint" style="font-size:12.5px">${inp.source === "example" ? (mode === "server" ? "Example downloaded from the server" : "Bundled example") : "Your file"} · SHA-256 computed in this browser${check ? " · " + check : ""}</p>` : "";
+    $("waveBox").hidden = !(inp && t === "gesture" && inp.parsed);
+    if (inp && t === "gesture" && inp.parsed) drawWave(results.gesture && results.gesture.ok ? selected : undefined);
+    updateRun();
+    if (src === "example" && !inp && x && !autoTried[t] && available(task)) { autoTried[t] = true; useExample(x); }
+  }
+  function statsLine(p) {
+    const secs = (p.time[p.time.length - 1] - p.time[0]) / 1000;
+    return `${p.signal.length.toLocaleString("en")} rows × 8 channels · ${secs.toFixed(1)} s · ${p.labels ? "labelled (scored)" : "no labels"} ✓`;
+  }
+  function examplesFor(t) {
+    return mode === "server" ? api.examples.filter(x => x.task === t)
+      : t === "gesture" && (EX || CAN_BROWSER) ? [{name: "uci_p09_rest_fist.txt", task: "gesture", files: ["uci_p09_rest_fist.txt"], bytes: EX ? EX.text.length : 0, description: "UCI test participant 09 (never used for training): rest, then a fist (5 s)."}] : [];
+  }
+  $("srcSeg").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const t = reqTask(task); source[t] = b.dataset.s;
+    if (b.dataset.s !== "live" && inputs[t] && (inputs[t].source === "example") !== (b.dataset.s === "example")) inputs[t] = null;   // 切换来源时清掉另一种来源的输入
+    renderInput(); renderCode(); renderResult(); renderMonitoring(); renderCard();
+  };
+  $("exSel").onchange = e => { const t = reqTask(task); exPick[t] = Number(e.target.value); autoTried[t] = true; inputs[t] = null; renderInput(); renderCode(); useExample(examplesFor(t)[exPick[t]]); };
+  let loadSeq = 0;           // 只保留最后一次选择的示例：先发出的下载晚到时丢弃
+  async function useExample(x) {
+    if (!x) return;
+    $("fileErr").textContent = "";
+    const t = reqTask(task), seq = ++loadSeq;
+    autoTried[t] = true; source[t] = "example";
+    const i = examplesFor(t).findIndex(e => e.name === x.name);
+    if (i >= 0) exPick[t] = i;
+    $("inTitle").textContent = `Loading ${x.name}…`;
+    try {
+      const files = [];
+      for (const name of x.files) {
+        if (mode !== "server") { files.push(new File([EX ? EX.text : await (await fetch("/demo/example.txt")).text()], name, {type: "text/plain"})); continue; }
+        $("runNote").textContent = `Downloading ${name} from the server…`;
+        const url = `${api.base}/demo/examples/${encodeURIComponent(name)}`, t0 = performance.now();
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`${name}: ${r.status} ${r.statusText}`);
+        const blob = await r.blob();
+        termLine(`<span class="p">$</span> curl -sO ${esc(url)}  <span class="g"># example file, ${bytes(blob.size)} in ${(performance.now() - t0).toFixed(0)} ms</span>`);
+        files.push(new File([blob], name, {type: "text/csv"}));
+      }
+      if (seq !== loadSeq) return;
+      await setFiles(t, files, "example");
+    } catch (e) { $("fileErr").textContent = e.message || String(e); updateRun(); }
+  }
+  async function setFiles(t, list, source) {
+    $("fileErr").textContent = "";
+    $("runNote").textContent = "Computing SHA-256 in this browser…";
+    let files = [...list];
+    if (t !== "force_change") files = files.slice(0, 1);
+    const out = [];
+    for (const f of files) {
+      const head = await f.slice(0, 4096).text();
+      const first = head.split(/\r?\n/)[0];
+      out.push({name: f.name, blob: f, bytes: f.size, sha: await sha256(f), head: first,
+                role: t === "force_change" ? (/\bpatient\b/.test(first) && /\brecord\b/.test(first) ? "visits" : "recording") : "file"});
+    }
+    const inp = {files: out, source};
+    try {
+      if (t === "gesture") inp.parsed = parseRecording(await out[0].blob.text());
+      else inp.check = headerCheck(t, out);
+    } catch (e) { inputs[t] = null; $("fileErr").textContent = e.message; renderInput(); return; }
+    if (t === "force_change") out.sort((a, b) => (a.role === "visits" ? -1 : 0) - (b.role === "visits" ? -1 : 0));
+    inputs[t] = inp;
+    renderInput(); renderCode();
+  }
+  function headerCheck(t, files) {
+    const cols = h => h.split(",").map(s => s.trim());
+    if (t === "force") {
+      const c = cols(files[0].head), emg = c.filter(x => /^EMG_\d+$/.test(x)).length, force = c.filter(x => /^FORCE_\d+$/.test(x)).length;
+      if (emg < 24) throw new Error(`Found ${emg} EMG_ columns; the force model needs EMG_1 … EMG_24.`);
+      return `Header: ${emg} EMG columns ✓ · ${force ? `${force} measured forces (scoring) ✓` : "no measured forces (no scoring)"} · ${c.includes("FORCE_MVC") ? "FORCE_MVC ✓ (level scoring)" : "no FORCE_MVC"} · ${c.some(x => x.startsWith("TRAJ_")) ? "TRAJ ✓ (rest check)" : "no TRAJ (first 4 s assumed rest)"}`;
+    }
+    if (t === "force_change") {
+      const v = files.find(f => f.role === "visits");
+      if (!v) throw new Error("Add the visits.csv list (columns patient,protocol,date,record,start_s,end_s) together with the recordings.");
+      if (files.length < 2) throw new Error("Add the recordings that visits.csv names.");
+      return `visits.csv ✓ · ${files.length - 1} recording(s). The server checks that every record named in the list was uploaded.`;
+    }
+    if (t === "fatigue") {
+      const n = cols(files[0].head).filter(x => /: EMG \d+ \[V\]$/.test(x)).length;
+      if (n !== 4) throw new Error(`Found ${n} EMG columns; the four-muscle model needs four same-side columns “… : EMG n [V]”.`);
+      return "Header: four EMG columns with time columns ✓";
+    }
+    if (t === "fatigue_single") {
+      if (!cols(files[0].head).includes("R BICEPS BRACHII: EMG 1 [V]")) throw new Error("The biceps model needs the column “R BICEPS BRACHII: EMG 1 [V]”.");
+      return "Header: right biceps column ✓";
+    }
+    return "";
+  }
+  $("file").onchange = e => { if (e.target.files.length) { loadSeq++; setFiles(reqTask(task), e.target.files, "upload"); } e.target.value = ""; };
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { loadSeq++; setFiles(reqTask(task), e.dataTransfer.files, "upload"); } });
+
+  // gesture: parse like emginsight.gesture.predict.read_input (preview and the in-browser fallback)
   function parseRecording(text) {
-    const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+    const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim());
     if (lines.length < 2) throw new Error("The file is empty.");
     const sep = lines[0].includes(",") ? /\s*,\s*/ : /\s+/;
     const head = lines[0].trim().split(sep);
@@ -247,62 +606,27 @@ footer{color:var(--dim);font-size:13px;margin-top:26px}
       const cells = lines[r + 1].trim().split(sep);
       const row = ch.map(i => Number(cells[i]));
       if (row.some(v => !Number.isFinite(v))) throw new Error(`Row ${r + 2}: channels must be finite numbers.`);
-      signal[r] = row;
-      time[r] = ti >= 0 ? Number(cells[ti]) : r;
+      signal[r] = row; time[r] = ti >= 0 ? Number(cells[ti]) : r;
       if (labels) {
         const c = Number(cells[ci]);
         if (!Number.isInteger(c) || c < 0 || c > 7) throw new Error(`Row ${r + 2}: class must be an integer 0–7.`);
         labels[r] = c;
       }
     }
-    const diffs = [];
-    for (let r = 1; r < n; r++) {
-      if (!Number.isFinite(time[r]) || time[r] < time[r - 1]) throw new Error("The time column must be finite and must not go backwards.");
-      diffs.push(time[r] - time[r - 1]);
-    }
-    if (diffs.length) {
-      diffs.sort((a, b) => a - b);
-      const m = diffs.length % 2 ? diffs[(diffs.length - 1) / 2] : (diffs[diffs.length / 2 - 1] + diffs[diffs.length / 2]) / 2;
-      if (m < .8 || m > 1.25) throw new Error(`Median sample spacing is ${m.toPrecision(3)} ms; the model expects UCI signals at about 1 kHz.`);
-    }
+    for (let r = 1; r < n; r++) if (!Number.isFinite(time[r]) || time[r] < time[r - 1]) throw new Error("The time column must be finite and must not go backwards.");
     return {signal, time, labels};
   }
-  function setInput(name, text) {
-    $("fileErr").textContent = "";
-    try { input = {name, text, parsed: parseRecording(text)}; }
-    catch (e) { input = null; $("fileErr").textContent = e.message; $("fileStats").hidden = $("wave").hidden = true; updateRun(); return false; }
-    const {signal, time, labels} = input.parsed, secs = (time[time.length - 1] - time[0]) / 1000;
-    $("fileName").textContent = name;
-    $("fileStats").innerHTML = [["rows", signal.length.toLocaleString("en")], ["channels", "8"], ["duration", secs.toFixed(1) + " s"],
-      ["labels", labels ? "yes · scored" : "none"]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-    $("fileStats").hidden = false;
-    drawWave(); renderCode(); updateRun();
-    return true;
-  }
-  async function exampleText() {
-    if (EX) return EX.text;
-    const r = await fetch((api ? api.base : "") + "/demo/example.txt");
-    if (!r.ok) throw new Error("example file not available");
-    return r.text();
-  }
-  $("useExample").onclick = async () => {
-    try { setInput("uci_p09_rest_fist.txt", await exampleText()); } catch (e) { $("fileErr").textContent = e.message; }
-  };
-  $("file").onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => setInput(f.name, t)); };
-  const drop = $("drop");
-  ["dragenter", "dragover"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach(k => drop.addEventListener(k, e => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) f.text().then(t => setInput(f.name, t)); });
-
   function drawWave(sel) {
-    const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height, {signal, labels} = input.parsed, n = signal.length;
-    cv.hidden = false; g.clearRect(0, 0, W, H);
+    const inp = inputs.gesture; if (!inp || !inp.parsed) return;
+    const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height, {signal, labels} = inp.parsed, n = signal.length;
+    g.clearRect(0, 0, W, H);
     const top = 10, lane = (H - top - 26) / 8;
-    let peak = 1e-12;                                   // loop, not Math.max(...): files can have 600,000 rows
+    let peak = 1e-12;
     for (let i = 0; i < n; i += 7) for (const v of signal[i]) peak = Math.max(peak, Math.abs(v));
     const x = i => 8 + (W - 16) * i / (n - 1);
-    if (result && sel != null) {
-      const w = result.predictions[sel], size = result.window_size;
+    const res = results.gesture;
+    if (res && res.ok && sel != null && res.body.predictions) {
+      const w = res.body.predictions[sel], size = res.body.window_size;
       g.fillStyle = "#ffffff14"; g.fillRect(x(w.start_sample), top - 4, x(w.start_sample + size) - x(w.start_sample), H - top - 22);
       g.strokeStyle = "#ffffffaa"; g.lineWidth = 1.5; g.strokeRect(x(w.start_sample), top - 4, x(w.start_sample + size) - x(w.start_sample), H - top - 22);
     }
@@ -314,197 +638,781 @@ footer{color:var(--dim);font-size:13px;margin-top:26px}
       g.stroke();
     }
     g.globalAlpha = 1;
-    if (labels) for (let i = 0; i < n; i += 4) { g.fillStyle = COL[NAMES[labels[i]]] || "#2b3240"; g.fillRect(x(i), H - 14, (W - 16) / n * 4 + 1, 8); }
-    g.fillStyle = "#7d889a"; g.font = "12px Consolas"; g.fillText(labels ? "label" : "", W - 44, H - 18);
+    if (labels) for (let i = 0; i < n; i += 4) { g.fillStyle = GCOL[GNAMES[labels[i]]] || "#2b3240"; g.fillRect(x(i), H - 14, (W - 16) / n * 4 + 1, 8); }
   }
 
-  // ------------------------------------------------------------------ request snippets
+  // ================================================================ 3 · request
+  function curlFor(t, inp, base) {
+    const m = MODELS[t], url = `${base}${m.endpoint}${t === "force_change" ? "" : "?include_windows=true"}`;
+    if (t === "force_change") {
+      const files = inp ? inp.files : [{role: "visits", name: "visits.csv"}, {role: "recording", name: "day1.csv"}, {role: "recording", name: "day2.csv"}];
+      return `curl -sS ${files.map(f => `-F "${f.role === "visits" ? "visits" : "recordings"}=@${f.name}"`).join(" ")} "${url}"`;
+    }
+    return `curl -sS -F "file=@${inp ? inp.files[0].name : t === "gesture" ? "recording.txt" : "recording.csv"}" "${url}"`;
+  }
   function renderCode() {
-    const base = backend === "server" && api ? api.base : "http://localhost:8000", name = input ? input.name : "recording.txt";
-    const url = `${base}/gesture/predict-file?include_windows=true`;
+    if (isLive()) {
+      const b = api.base, port = (LV.snap && LV.snap.port) || $("portSel").value || "COM4";
+      const code = {
+        curl: `<span class="c"># the service reads the board; the page asks it ten times a second</span>\ncurl -X POST <span class="s">"${esc(b)}/device/connect?port=${esc(port)}"</span>\ncurl -X POST <span class="s">"${esc(b)}/device/calibrate?rounds=${esc($("calRounds").value)}"</span>\ncurl <span class="s">"${esc(b)}/device/live?after=0"</span>`,
+        python: `<span class="k">import</span> requests, time\n\nbase = <span class="s">"${esc(b)}"</span>\nrequests.post(base + <span class="s">"/device/connect"</span>, params={<span class="s">"port"</span>: <span class="s">"${esc(port)}"</span>})\nafter = 0\n<span class="k">while</span> True:\n    s = requests.get(base + <span class="s">"/device/live"</span>, params={<span class="s">"after"</span>: after}).json()\n    after = s[<span class="s">"samples"</span>]; print(s[<span class="s">"prediction"</span>]); time.sleep(0.1)`,
+        http: `<span class="k">GET</span> /device/live?after=&lt;samples&gt; HTTP/1.1\nHost: ${esc(b.replace(/^https?:\/\//, ""))}\n\n<span class="c">→ waveform since "after" (250 Hz), lead-off, lost samples, CRC errors,\n  calibration phase, model summary and every 50 ms prediction</span>`,
+      };
+      const tab = ($("tabs").querySelector(".on") || {}).dataset?.t || "curl";
+      $("code").innerHTML = code[tab];
+      $("reqLine").textContent = "GET /device/live";
+      return;
+    }
+    const t = reqTask(task), m = MODELS[t], inp = inputs[t], base = api ? api.base : "http://localhost:8000";
+    const url = `${base}${m.endpoint}${t === "force_change" ? "" : "?include_windows=true"}`;
+    const files = inp ? inp.files : null;
+    const name = files ? files[0].name : t === "gesture" ? "recording.txt" : "recording.csv";
+    const pyFiles = t === "force_change"
+      ? `files = [(<span class="s">"visits"</span>, open(<span class="s">"${esc(files ? files[0].name : "visits.csv")}"</span>, <span class="s">"rb"</span>))]\nfiles += [(<span class="s">"recordings"</span>, open(p, <span class="s">"rb"</span>)) <span class="k">for</span> p <span class="k">in</span> ${esc(JSON.stringify(files ? files.slice(1).map(f => f.name) : ["day1.csv", "day2.csv"]))}]`
+      : `files = {<span class="s">"file"</span>: open(<span class="s">"${esc(name)}"</span>, <span class="s">"rb"</span>)}`;
     const code = {
-      curl: `<span class="c"># send the file, get one prediction per 200 ms window</span>\ncurl -F <span class="s">"file=@${esc(name)}"</span> \\\n  <span class="s">"${esc(url)}"</span>`,
-      python: `<span class="k">import</span> requests\n\n<span class="k">with</span> open(<span class="s">"${esc(name)}"</span>, <span class="s">"rb"</span>) <span class="k">as</span> f:\n    r = requests.post(<span class="s">"${esc(url)}"</span>, files={<span class="s">"file"</span>: f})\nr.raise_for_status()\nprint(r.json()[<span class="s">"predicted_share"</span>])`,
-      http: `<span class="k">POST</span> /gesture/predict-file?include_windows=true HTTP/1.1\nHost: ${esc(base.replace(/^https?:\/\//, ""))}\nContent-Type: multipart/form-data; boundary=…\n\n<span class="c">--…  file=${esc(name)} (${input ? input.parsed.signal.length.toLocaleString("en") + " rows × 8 channels" : "UCI .txt / .csv"})</span>`,
+      curl: `<span class="c"># ${esc(m.out)}</span>\n${esc(curlFor(t, inp, base)).replace(/(&quot;.*?&quot;)/g, '<span class="s">$1</span>')}`,
+      python: `<span class="k">import</span> requests\n\n${pyFiles}\nr = requests.post(<span class="s">"${esc(url)}"</span>, files=files)\nr.raise_for_status()\nprint(r.headers[<span class="s">"X-Upload-SHA256"</span>], r.json())`,
+      http: `<span class="k">POST</span> ${esc(m.endpoint)}${t === "force_change" ? "" : "?include_windows=true"} HTTP/1.1\nHost: ${esc(base.replace(/^https?:\/\//, ""))}\nContent-Type: multipart/form-data; boundary=…\n\n<span class="c">${files ? files.map(f => `--…  ${t === "force_change" ? (f.role === "visits" ? "visits" : "recordings") : "file"}=${esc(f.name)} (${bytes(f.bytes)})`).join("\n") : "--…  file=…"}</span>`,
     };
-    const t = ($("tabs").querySelector(".on") || {}).dataset?.t || "curl";
-    $("code").innerHTML = code[t];
-    $("reqLine").textContent = backend === "server" ? `POST ${api.base.replace(/^https?:\/\//, "")}/gesture/predict-file` : "POST /gesture/predict-file";
+    const tab = ($("tabs").querySelector(".on") || {}).dataset?.t || "curl";
+    $("code").innerHTML = code[tab];
+    $("reqLine").textContent = `POST ${m.endpoint}`;
   }
   $("tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); renderCode(); };
   function updateRun() {
-    $("run").disabled = !input || !backend;
-    $("runNote").textContent = !backend ? "No model available." : !input ? "Choose a recording first."
-      : backend === "server" ? `Sends the file to ${api.base}.` : "Runs the same model in this browser.";
+    $("run").hidden = isLive();
+    if (isLive()) { $("runNote").textContent = "No upload: the service streams from the board; this page polls GET /device/live every 100 ms while connected."; return; }
+    const t = reqTask(task), inp = inputs[t], ok = available(task);
+    $("run").disabled = !inp || !ok || busy;
+    $("runNote").textContent = !ok ? "" : busy ? "Waiting for the server…" : !inp ? "Choose an example or upload a file first."
+      : mode === "server" ? `Sends ${inp.files.length > 1 ? `${inp.files.length} files` : "the file"} (${bytes(inp.files.reduce((a, f) => a + f.bytes, 0))}) to ${api.base}.` : "Runs the same model in this browser.";
   }
 
-  // ------------------------------------------------------------------ inference
-  async function runServer() {
-    const fd = new FormData();
-    fd.append("file", new Blob([input.text], {type: "text/plain"}), input.name);
+  // ================================================================ inference
+  $("run").onclick = () => run();
+  async function runExample() {
+    const t = reqTask(task);
+    const ex = mode === "server" ? api.examples.find(x => x.task === t) : null;
+    if (ex || mode === "browser") await useExample(ex || {name: "uci_p09_rest_fist.txt", files: ["uci_p09_rest_fist.txt"]});
+    if (inputs[t]) await run();
+  }
+  async function run() {
+    const t = reqTask(task), inp = inputs[t];
+    if (!inp || busy || !available(task)) return;
+    busy = true; updateRun();
+    let res;
+    try { res = mode === "server" ? await runServer(t, inp) : runBrowser(inp); }
+    catch (e) { res = {task: t, ok: false, status: 0, statusText: "Network error", body: {detail: String(e.message || e)}, roundTrip: 0, headers: {}, where: mode}; termLine(`<span class="e">network error: ${esc(e.message || e)}</span>`); }
+    results[t] = res;
+    busy = false; updateRun();
+    if (res.where === "browser") termBrowser(res);
+    renderResult();
+    if ($("resCard").getBoundingClientRect().top > innerHeight * .6) $("resCard").scrollIntoView({behavior: "smooth", block: "start"});
+    await renderMonitoring();
+    if (mode === "server") await pullLogs();
+    return res;
+  }
+  async function runServer(t, inp) {
+    const m = MODELS[t], fd = new FormData();
+    if (t === "force_change") inp.files.forEach(f => fd.append(f.role === "visits" ? "visits" : "recordings", f.blob, f.name));
+    else fd.append("file", inp.files[0].blob, inp.files[0].name);
+    const path = m.endpoint + (t === "force_change" ? "" : "?include_windows=true"), url = api.base + path;
+    termRequest(t, inp, path);
     const t0 = performance.now();
-    const r = await fetch(api.base + "/gesture/predict-file?include_windows=true", {method: "POST", body: fd});
-    const body = await r.json().catch(() => ({detail: r.statusText}));
-    return {status: r.status, statusText: r.statusText || (r.ok ? "OK" : ""), body, roundTrip: performance.now() - t0, where: "server"};
+    const r = await fetch(url, {method: "POST", body: fd});
+    const text = await r.text(), roundTrip = performance.now() - t0;
+    let body;
+    try { body = JSON.parse(text); } catch (e) { body = {detail: text.slice(0, 400)}; }
+    const headers = {};
+    ["x-request-id", "x-upload-sha256", "x-upload-bytes", "server-timing", "content-type", "content-length"].forEach(h => { const v = r.headers.get(h); if (v != null) headers[h] = v; });
+    const res = {task: t, ok: r.ok, status: r.status, statusText: r.statusText || (r.ok ? "OK" : ""), body, roundTrip, headers, where: "server", size: text.length, files: inp.files};
+    termResponse(res);
+    return res;
   }
   // same steps as emginsight.serving.app.predict_gesture, with js/simulation.js inferGesture for features, scaling and trees
-  function runBrowser() {
-    const {signal, time, labels} = input.parsed, {window_size: size, step_size: step, max_gap_ms: gap} = prep(), thr = threshold();
+  function runBrowser(inp) {
+    const {signal, time, labels} = inp.parsed, c = EX && EX.models, size = 200, step = 100, gap = (c && c.preprocessing.max_gap_ms) || 20, thr = (c && c.reject_threshold) || .75;
     const t0 = performance.now();
     const breaks = new Int32Array(signal.length);
     for (let i = 1; i < signal.length; i++) breaks[i] = breaks[i - 1] + (time[i] - time[i - 1] > gap ? 1 : 0);
     const starts = [];
     for (let s = 0; s + size <= signal.length; s += step) if (breaks[s + size - 1] === breaks[s]) starts.push(s);
-    if (!starts.length) return {status: 400, statusText: "Bad Request", body: {detail: `The signal is shorter than one ${size}-sample window (or every window has a time gap).`}, roundTrip: performance.now() - t0, where: "browser"};
+    if (!starts.length) return {task: "gesture", ok: false, status: 400, statusText: "Bad Request", body: {detail: `The signal is shorter than one ${size}-sample window.`}, roundTrip: 0, headers: {}, where: "browser"};
     const classes = SIM.classes.map(Number), began = performance.now();
     const rows = starts.map(s => inferGesture(signal.slice(s, s + size), SIM).p);
     const seconds = (performance.now() - began) / 1000;
-    const counts = {unknown: 0}; classes.forEach(c => { counts[NAMES[c]] = 0; });
-    let raw = [], conf = [];
+    const counts = {unknown: 0}; classes.forEach(k => { counts[GNAMES[k]] = 0; });
+    const raw = [], conf = [];
     const predictions = starts.map((s, j) => {
-      const p = rows[j], c = Math.max(...p), top = classes[p.indexOf(c)], label = c < thr ? 0 : top;
-      raw.push(top); conf.push(c); counts[NAMES[label]]++;
-      const probabilities = {}; classes.forEach((k, i) => { probabilities[NAMES[k]] = Math.round(p[i] * 1e4) / 1e4; });
-      return {start_sample: s, time_ms: time[s + Math.floor(size / 2)], label, name: NAMES[label], confidence: Math.round(c * 1e4) / 1e4, probabilities};
+      const p = rows[j], top = Math.max(...p), cls = classes[p.indexOf(top)], label = top < thr ? 0 : cls;
+      raw.push(cls); conf.push(top); counts[GNAMES[label]]++;
+      const probabilities = {}; classes.forEach((k, i) => { probabilities[GNAMES[k]] = Math.round(p[i] * 1e4) / 1e4; });
+      return {start_sample: s, time_ms: time[s + size / 2], label, name: GNAMES[label], confidence: Math.round(top * 1e4) / 1e4, probabilities};
     });
     const n = starts.length, share = {};
     Object.keys(counts).forEach(k => { share[k] = counts[k] / n; });
-    const body = {file: input.name, task: "gesture", windows: n, window_size: size, step_size: step,
+    const body = {file: inp.files[0].name, task: "gesture", windows: n, window_size: size, step_size: step,
       majority: Object.keys(counts).reduce((a, b) => counts[b] > counts[a] ? b : a), predicted_share: share, reject_threshold: thr,
       ms_per_window: 1000 * seconds / n,
-      monitoring: {mean_confidence: conf.reduce((a, b) => a + b, 0) / n, low_confidence_share: conf.filter(c => c < LOW_CONFIDENCE).length / n}};
+      monitoring: {mean_confidence: conf.reduce((a, b) => a + b, 0) / n, low_confidence_share: conf.filter(v => v < LOW_CONFIDENCE).length / n}};
     if (labels) {
       let scored = 0, correct = 0;
       starts.forEach((s, j) => {
-        let uniform = true;
-        for (let i = s; i < s + size; i++) if (labels[i] !== labels[s]) { uniform = false; break; }
-        if (uniform && classes.includes(labels[s])) { scored++; correct += raw[j] === labels[s]; }
+        for (let i = s; i < s + size; i++) if (labels[i] !== labels[s]) return;
+        if (classes.includes(labels[s])) { scored++; correct += raw[j] === labels[s]; }
       });
       body.evaluation = {windows: scored, accuracy: scored ? correct / scored : null};
     }
     body.predictions = predictions;
     session.requests++; session.windows += n; session.seconds += seconds;
-    session.unknown += counts.unknown; session.low += conf.filter(c => c < LOW_CONFIDENCE).length;
-    return {status: 200, statusText: "OK", body, roundTrip: performance.now() - t0, where: "browser"};
-  }
-  $("run").onclick = run;
-  async function run() {
-    if (!input || !backend) return;
-    $("run").disabled = true; $("runNote").textContent = backend === "server" ? "Waiting for the server…" : "Computing…";
-    let res;
-    try { res = backend === "server" ? await runServer() : runBrowser(); }
-    catch (e) { res = {status: 0, statusText: "Network error", body: {detail: String(e.message || e)}, roundTrip: 0, where: backend}; }
-    if (res.where === "browser" && res.status !== 200) session.errors++;
-    result = res.status === 200 ? res.body : null;
-    renderResponse(res);
-    await renderMonitoring();
-    updateRun();
+    session.unknown += counts.unknown; session.low += conf.filter(v => v < LOW_CONFIDENCE).length;
+    return {task: "gesture", ok: true, status: 200, statusText: "OK", body, roundTrip: performance.now() - t0, headers: {}, where: "browser"};
   }
 
-  // ------------------------------------------------------------------ response
-  function renderResponse(res) {
-    $("respCard").hidden = false;
-    const ok = res.status === 200, b = res.body;
-    $("respLine").innerHTML = `<b class="${ok ? "" : "err"}">${res.status || "—"} ${esc(res.statusText)}</b> · ${res.where === "server" ? `round trip ${res.roundTrip.toFixed(0)} ms from ${esc(api.base)}` : `computed in this browser in ${res.roundTrip.toFixed(0)} ms`}`;
-    $("json").innerHTML = highlight(JSON.stringify(b, null, 2));
-    if (!ok) {
-      $("kpis").innerHTML = `<div class="kpi" style="grid-column:1/-1"><small>error</small><span class="err">${esc(typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail))}</span></div>`;
-      $("predCells").innerHTML = $("labCells").innerHTML = $("legend").innerHTML = $("winInfo").innerHTML = $("bars").innerHTML = "";
+  // ================================================================ 4a · terminal view
+  const out = $("termOut");
+  function termLine(html) { out.insertAdjacentHTML("beforeend", html + "\n"); out.scrollTop = out.scrollHeight; }
+  function highlight(json) {
+    return esc(json).replace(/(&quot;[^&]*?&quot;)(\s*:)?|(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)|\b(true|false|null)\b/g,
+      (m, s, colon, n, lit) => s ? (/^&quot;… \d+ more/.test(s) ? `<span class="c">${s}</span>` : `<span class="${colon ? "k" : "s"}">${s}</span>${colon || ""}`) : n ? `<span class="n">${n}</span>` : `<span class="c">${lit}</span>`);
+  }
+  function compact(v, depth = 0) {
+    if (Array.isArray(v)) {
+      const long = v.length > 6 && depth < 3;
+      const shown = (long ? v.slice(0, 3) : v).map(x => compact(x, depth + 1));
+      if (long) shown.push(`… ${v.length - 3} more (type json to print all)`);
+      return shown;
+    }
+    if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = compact(v[k], depth + 1); return o; }
+    return v;
+  }
+  function termRequest(t, inp, path) {
+    termLine("");
+    termLine(`<span class="p">$</span> ${esc(curlFor(t, inp, api.base))}`);
+    termLine(`<span class="q">&gt; POST ${esc(path)} HTTP/1.1</span>`);
+    termLine(`<span class="q">&gt; Host: ${esc(api.base.replace(/^https?:\/\//, ""))}</span>`);
+    termLine(`<span class="q">&gt; Content-Type: multipart/form-data</span>`);
+    inp.files.forEach(f => termLine(`<span class="q">&gt;   part ${t === "force_change" ? (f.role === "visits" ? "visits" : "recordings") : "file"}=${esc(f.name)}  ${f.bytes.toLocaleString("en")} bytes  sha256 ${f.sha || "n/a"}</span>`));
+    termLine(`<span class="g">  … waiting for ${esc(api.base)}</span>`);
+  }
+  function termResponse(res) {
+    const h = res.headers;
+    termLine(`<span class="${res.ok ? "r" : "e"}">&lt; HTTP/1.1 ${res.status} ${esc(res.statusText)}</span>  <span class="g">(${res.roundTrip.toFixed(0)} ms round trip, measured in this browser)</span>`);
+    for (const k of ["content-type", "content-length", "x-request-id", "server-timing"]) if (h[k]) termLine(`<span class="r">&lt; ${k}: ${esc(h[k])}</span>`);
+    if (h["x-upload-sha256"]) {
+      const server = h["x-upload-sha256"].split(","), sizes = (h["x-upload-bytes"] || "").split(",");
+      server.forEach((s, i) => {
+        const f = res.files && res.files[i], same = f && f.sha === s;
+        termLine(`<span class="r">&lt; x-upload-sha256[${i}]: ${esc(s)}</span>  ${f && f.sha ? (same ? `<span class="ok">✓ same bytes as ${esc(f.name)} (${Number(sizes[i]).toLocaleString("en")} bytes received)</span>` : `<span class="e">✗ differs from ${esc(f.name)}</span>`) : ""}`);
+      });
+    }
+    termLine(highlight(JSON.stringify(compact(res.body), null, 2)));
+  }
+  function termBrowser(res) {
+    termLine("");
+    termLine(`<span class="p">browser $</span> run gesture ${esc(res.body.file || "")}`);
+    termLine(`<span class="w">(no HTTP request: computed in this browser with the exported forest of the same model file, ${res.roundTrip.toFixed(0)} ms)</span>`);
+    termLine(highlight(JSON.stringify(compact(res.body), null, 2)));
+  }
+  async function pullLogs() {
+    try {
+      const r = await getJSON(`${api.base}/logs?after=${logSeq}`);
+      r.lines.forEach(l => termLine(`<span class="g">[server log]</span> <span class="${l.status >= 400 ? "e" : "w"}">${esc(l.text)}</span>`));
+      logSeq = r.last;
+    } catch (e) { /* older servers have no /logs */ }
+  }
+  async function termGet(path) {
+    termLine(`<span class="q">&gt; GET ${esc(path)}</span>`);
+    const t0 = performance.now();
+    const r = await fetch(api.base + path, {cache: "no-store"});
+    const text = await r.text();
+    termLine(`<span class="${r.ok ? "r" : "e"}">&lt; HTTP/1.1 ${r.status} ${esc(r.statusText)}</span>  <span class="g">(${(performance.now() - t0).toFixed(0)} ms)</span>  <span class="r">x-request-id: ${esc(r.headers.get("x-request-id") || "—")}</span>`);
+    let body; try { body = JSON.parse(text); } catch (e) { body = text; }
+    return body;
+  }
+  const HELP = [["help", "this list"], ["health", "GET /health · which models are loaded"], ["models", "GET /models · model cards"],
+    ["metrics", "GET /metrics · counters since start-up"], ["examples", "GET /demo/examples · example inputs on the server"],
+    ["logs", "GET /logs · the server's recent log lines"], ["use <model>", `switch model: ${ORDER.join(", ")}`],
+    ["example [n]", "load example n of the current model"], ["run", "POST the current input to the current model"],
+    ["json", "print the full last response"], ["curl", "the curl command for the current input"],
+    ["ports", "GET /device/ports · serial ports on the server's computer"], ["connect <port>", "POST /device/connect · open the board (live device)"],
+    ["calibrate [n]", "POST /device/calibrate · n rounds (1–3)"], ["live", "GET /device/live · one snapshot of the board"], ["disconnect", "POST /device/disconnect"], ["clear", "clear the screen"]];
+  const history_ = []; let hpos = 0;
+  $("termForm").onsubmit = async e => {
+    e.preventDefault();
+    const line = $("termIn").value.trim(); $("termIn").value = "";
+    if (!line) return;
+    history_.push(line); hpos = history_.length;
+    termLine(`<span class="p">${esc($("termPrompt").textContent)}</span> ${esc(line)}`);
+    const [cmd, ...args] = line.split(/\s+/);
+    try {
+      if (cmd === "help") HELP.forEach(([c, d]) => termLine(`  <span class="s">${esc(c.padEnd(12))}</span> ${esc(d)}`));
+      else if (cmd === "clear") out.innerHTML = "";
+      else if (cmd === "ports") { const r = await termGet("/device/ports"); termLine(highlight(JSON.stringify(r, null, 2))); }
+      else if (cmd === "live") { const r = await termGet("/device/live?after=" + LV.after); termLine(highlight(JSON.stringify(compact(r), null, 2))); }
+      else if (cmd === "connect" || cmd === "calibrate" || cmd === "disconnect") {
+        if (task !== "gesture" || source.gesture !== "live") { source.gesture = "live"; select("gesture"); }
+        await devPost(cmd === "connect" ? `/device/connect?port=${encodeURIComponent(args[0] || $("portSel").value)}` : cmd === "calibrate" ? `/device/calibrate?rounds=${Number(args[0] || 2)}` : "/device/disconnect");
+        LV.last = 0; await livePoll();
+      }
+      else if (cmd === "use") { if (!MODELS[args[0]]) termLine(`<span class="e">unknown model; choose one of ${ORDER.join(", ")}</span>`); else { select(args[0]); termLine(`<span class="g">model: ${esc(MODELS[args[0]].title)} · ${available(args[0]) ? "loaded" : "not loaded"}</span>`); } }
+      else if (cmd === "run") { if (!inputs[reqTask(task)]) termLine(`<span class="e">no input yet: type example or drop a file</span>`); else await run(); }
+      else if (cmd === "example") {
+        const t = reqTask(task), list = mode === "server" ? api.examples.filter(x => x.task === t) : [];
+        const i = Math.max(0, Number(args[0] || 1) - 1);
+        if (mode === "browser") { await useExample({name: "uci_p09_rest_fist.txt", files: ["uci_p09_rest_fist.txt"]}); termLine("loaded uci_p09_rest_fist.txt"); }
+        else if (!list[i]) termLine(`<span class="e">no example ${i + 1} for ${esc(t)} on this server</span>`);
+        else { await useExample(list[i]); termLine(`loaded ${esc(list[i].name)} · type run`); }
+      }
+      else if (cmd === "json") { const r = results[reqTask(task)]; termLine(r ? highlight(JSON.stringify(r.body, null, 2)) : `<span class="e">no response yet</span>`); }
+      else if (cmd === "curl") termLine(esc(curlFor(reqTask(task), inputs[reqTask(task)], api ? api.base : "http://localhost:8000")));
+      else if (mode !== "server") termLine(`<span class="e">${esc(cmd)}: needs the API (browser mode)</span>`);
+      else if (cmd === "health") termLine(highlight(JSON.stringify(await termGet("/health"), null, 2)));
+      else if (cmd === "models") termLine(highlight(JSON.stringify(compact(await termGet("/models")), null, 2)));
+      else if (cmd === "metrics") termLine(highlight(JSON.stringify(await termGet("/metrics"), null, 2)));
+      else if (cmd === "examples") { const xs = await termGet("/demo/examples"); xs.forEach((x, i) => termLine(`  ${String(i + 1).padStart(2)}  <span class="s">${esc(x.task.padEnd(15))}</span> ${esc(x.name)}  <span class="g">${bytes(x.bytes)}</span>`)); }
+      else if (cmd === "logs") { const r = await termGet("/logs"); r.lines.slice(-20).forEach(l => termLine(`<span class="w">${esc(l.text)}</span>`)); logSeq = r.last; }
+      else termLine(`<span class="e">${esc(cmd)}: command not found · type help</span>`);
+    } catch (err) { termLine(`<span class="e">${esc(err.message || err)}</span>`); }
+    if (mode === "server" && !["clear", "help", "logs"].includes(cmd)) await pullLogs();
+  };
+  $("termIn").addEventListener("keydown", e => {
+    if (e.key === "ArrowUp" && hpos > 0) { hpos--; $("termIn").value = history_[hpos]; e.preventDefault(); }
+    if (e.key === "ArrowDown") { hpos = Math.min(history_.length, hpos + 1); $("termIn").value = history_[hpos] || ""; e.preventDefault(); }
+  });
+  document.querySelector(".seg[aria-label='Result view']").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    view = b.dataset.v;
+    b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    $("visual").hidden = view !== "visual"; $("terminal").hidden = view !== "terminal";
+    if (view === "terminal") { out.scrollTop = out.scrollHeight; $("termIn").focus(); } else renderResult();
+  };
+
+  // ================================================================ 4b · visual view
+  const kpiHTML = items => `<div class="kpis">${items.map(([k, v, s]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b><span>${esc(s || "")}</span></div>`).join("")}</div>`;
+  function renderResult() {
+    if (isLive()) {
+      $("resTitle").textContent = "Gesture recognition · live device";
+      $("visualEmpty").hidden = true; $("waveBox").hidden = true;
+      renderLive($("visualBody"));
       return;
     }
-    const ev = b.evaluation, P = b.predictions;
-    const truth = truthPerWindow(P, b.window_size);
-    const kp = [
+    const t = reqTask(task), res = results[t];
+    $("resTitle").textContent = MODELS[task].title + " · response";
+    $("visualEmpty").hidden = !!res;
+    const body = $("visualBody");
+    if (!res) { body.innerHTML = ""; return; }
+    const line = `<p class="respLine"><b class="${res.ok ? "" : "err"}">${res.status || "—"} ${esc(res.statusText)}</b> · ${res.where === "server"
+      ? `${res.roundTrip.toFixed(0)} ms round trip from ${esc(api ? api.base : "")} · request ${esc(res.headers["x-request-id"] || "—")}${res.headers["x-upload-sha256"] ? ` · server-side SHA-256 ${res.files && res.files.every((f, i) => f.sha === res.headers["x-upload-sha256"].split(",")[i]) ? "matches the uploaded bytes ✓" : "differs ✗"}` : ""}`
+      : `computed in this browser in ${res.roundTrip.toFixed(0)} ms (no HTTP)`}</p>`;
+    if (!res.ok) {
+      const d = res.body && res.body.detail;
+      body.innerHTML = line + `<div class="kpi"><small>error</small><span class="err">${esc(typeof d === "string" ? d : JSON.stringify(d))}</span></div>`;
+      return;
+    }
+    if (t === "gesture") renderGesture(body, line, res.body);
+    else if (t === "force") renderForce(body, line, res.body, task === "force_levels");
+    else if (t === "force_change") renderChange(body, line, res.body);
+    else renderFatigue(body, line, res.body, t === "fatigue");
+  }
+
+  // --- gesture: one coloured cell per window, labels below, click a window for its probabilities
+  function renderGesture(el, line, b) {
+    const ev = b.evaluation, P = b.predictions || [];
+    const truth = gestureTruth(P, b.window_size);
+    el.innerHTML = line + kpiHTML([
       ["windows", b.windows, `${b.window_size} samples, step ${b.step_size}`],
       ["majority", b.majority, `${pct(b.predicted_share[b.majority])} of windows`],
       ["labelled windows", ev ? (ev.accuracy == null ? "—" : `${Math.round(ev.accuracy * ev.windows)} / ${ev.windows}`) : "no labels", ev && ev.accuracy != null ? `${(100 * ev.accuracy).toFixed(1)}% correct (top class)` : "upload a class column to score"],
       ["unknown", pct(b.predicted_share.unknown || 0), `confidence below ${b.reject_threshold}`],
-      ["latency", `${b.ms_per_window.toFixed(2)} ms`, `per window · model time${res.where === "server" ? " on the server" : ""}`],
-    ];
-    $("kpis").innerHTML = kp.map(([k, v, s]) => `<div class="kpi"><small>${k}</small><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join("");
-    $("predCells").innerHTML = P.map((w, j) => `<i data-j="${j}" class="${w.name === "unknown" ? "unk" : ""}" style="${w.name === "unknown" ? "" : `background:${COL[w.name]}`}" title="window ${j + 1}: ${esc(w.name)}"></i>`).join("");
-    $("labRowName").textContent = truth ? "label" : "";
-    $("labCells").innerHTML = truth ? truth.map((t, j) => `<i data-j="${j}" class="${t ? "" : "none"}" style="${t ? `background:${COL[NAMES[t]]}` : ""}" title="window ${j + 1}: ${t ? NAMES[t] : "mixed / unlabelled · not scored"}"></i>`).join("") : "";
-    const used = new Set(P.map(w => w.name)); if (truth) truth.forEach(t => t && used.add(NAMES[t]));
-    $("legend").innerHTML = Object.values(NAMES).filter(k => used.has(k)).map(k => `<span><i style="background:${COL[k]};${k === "unknown" ? "box-shadow:inset 0 0 0 1px #6f7b8d" : ""}"></i>${k}</span>`).join("") +
-      (truth ? `<span><i style="background:repeating-linear-gradient(45deg,#232a36 0 3px,#171c26 3px 6px)"></i>mixed / unlabelled (not scored)</span>` : "") + `<span>· click a window</span>`;
-    // open on an informative window: the first labelled one the model answers with a gesture other than rest
-    const firstHit = P.findIndex((w, j) => w.name !== "unknown" && w.name !== "rest" && (!truth || truth[j]));
-    selected = firstHit >= 0 ? firstHit : 0;
-    pick(selected, truth);
+      ["latency", `${b.ms_per_window.toFixed(2)} ms`, "per window · model time"]]) +
+      `<div class="tl"><span>prediction</span><div class="cells" id="gPred">${P.map((w, j) => `<i data-j="${j}" class="${w.name === "unknown" ? "unk" : ""}" style="${w.name === "unknown" ? "" : `background:${GCOL[w.name]}`}" title="window ${j + 1}: ${esc(w.name)}"></i>`).join("")}</div>
+        ${truth ? `<span>label</span><div class="cells" id="gLab">${truth.map((x, j) => `<i data-j="${j}" class="${x ? "" : "none"}" style="${x ? `background:${GCOL[GNAMES[x]]}` : ""}"></i>`).join("")}</div>` : ""}</div>
+      <div class="legend">${Object.values(GNAMES).filter(k => P.some(w => w.name === k) || (truth && truth.some(x => x && GNAMES[x] === k))).map(k => `<span><i style="background:${GCOL[k]}"></i>${k}</span>`).join("")}<span>· click a window</span></div>
+      <div class="inspect"><div id="gInfo"></div><div class="bars" id="gBars"></div></div>`;
+    el.querySelectorAll(".cells").forEach(c => c.onclick = e => { const i = e.target.closest("i"); if (i) pickGesture(Number(i.dataset.j)); });
+    const first = P.findIndex((w, j) => w.name !== "unknown" && w.name !== "rest" && (!truth || truth[j]));
+    pickGesture(first >= 0 ? first : 0);
   }
-  function truthPerWindow(P, size) {
-    const labels = input && input.parsed.labels;
+  function gestureTruth(P, size) {
+    const inp = inputs.gesture, labels = inp && inp.parsed && inp.parsed.labels;
     if (!labels) return null;
     return P.map(w => { const s = w.start_sample; for (let i = s; i < s + size; i++) if (labels[i] !== labels[s]) return null; return labels[s] >= 1 && labels[s] <= 6 ? labels[s] : null; });
   }
-  function pick(j, truth) {
-    if (!result) return;
+  function pickGesture(j) {
+    const b = results.gesture && results.gesture.body; if (!b || !b.predictions) return;
     selected = j;
-    truth = truth === undefined ? truthPerWindow(result.predictions, result.window_size) : truth;
-    const w = result.predictions[j], probs = Object.entries(w.probabilities), top = Math.max(...probs.map(p => p[1]));
-    const topName = probs.find(p => p[1] === top)[0], t = truth && truth[j];
-    document.querySelectorAll(".cells i").forEach(c => c.classList.toggle("sel", Number(c.dataset.j) === j));
-    const t0 = input.parsed.time[0];
-    $("winInfo").innerHTML = `<h3>Window ${j + 1} / ${result.windows}</h3><p>${((w.time_ms - t0) / 1000).toFixed(2)} s · samples ${w.start_sample}–${w.start_sample + result.window_size - 1}</p>
-      <p style="margin-top:8px;font-size:16px;color:var(--ink)">→ <b style="color:${w.name === "unknown" ? "#a4b0c1" : COL[w.name]}">${esc(w.name)}</b> · confidence ${w.confidence.toFixed(2)} ${w.confidence >= result.reject_threshold ? "≥" : "&lt;"} ${result.reject_threshold}</p>
-      <p>${t ? `label: ${NAMES[t]} ${topName === NAMES[t] ? "✓" : "✗"}${w.name === "unknown" ? ` (top class ${topName})` : ""}` : truth ? "label: mixed / unlabelled · not scored" : "no label in the file"}</p>`;
-    $("bars").innerHTML = probs.map(([k, v]) => `<div class="bar ${v === top ? "top" : ""}"><span>${k}</span><span class="t"><b style="width:${(v * 100).toFixed(1)}%;background:${COL[k]}"></b><u></u></span><output>${v.toFixed(2)}</output></div>`).join("");
-    if (input) drawWave(j);
-  }
-  ["predCells", "labCells"].forEach(id => $(id).addEventListener("click", e => { const c = e.target.closest("i"); if (c) pick(Number(c.dataset.j)); }));
-  addEventListener("keydown", e => {
-    if (!result || e.target.closest("input")) return;
-    if (e.key === "ArrowRight") pick(Math.min(result.windows - 1, selected + 1));
-    if (e.key === "ArrowLeft") pick(Math.max(0, selected - 1));
-  });
-  function highlight(json) {
-    return esc(json).replace(/(&quot;[^&]*?&quot;)(\s*:)?|(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)|\b(true|false|null)\b/g,
-      (m, s, colon, num, lit) => s ? `<span class="${colon ? "k" : "s"}">${s}</span>${colon || ""}` : num ? `<span class="n">${num}</span>` : `<span class="c">${lit}</span>`);
+    const w = b.predictions[j], probs = Object.entries(w.probabilities), top = Math.max(...probs.map(p => p[1]));
+    const truth = gestureTruth(b.predictions, b.window_size), x = truth && truth[j], topName = probs.find(p => p[1] === top)[0];
+    document.querySelectorAll("#gPred i, #gLab i").forEach(c => c.classList.toggle("sel", Number(c.dataset.j) === j));
+    const t0 = inputs.gesture.parsed.time[0];
+    $("gInfo").innerHTML = `<h3>Window ${j + 1} / ${b.windows}</h3><p>${((w.time_ms - t0) / 1000).toFixed(2)} s · samples ${w.start_sample}–${w.start_sample + b.window_size - 1}</p>
+      <p style="margin-top:8px;font-size:16px;color:var(--ink)">→ <b style="color:${w.name === "unknown" ? "#a4b0c1" : GCOL[w.name]}">${esc(w.name)}</b> · confidence ${w.confidence.toFixed(2)} ${w.confidence >= b.reject_threshold ? "≥" : "&lt;"} ${b.reject_threshold}</p>
+      <p>${x ? `label: ${GNAMES[x]} ${topName === GNAMES[x] ? "✓" : "✗"}` : truth ? "label: mixed / unlabelled · not scored" : "no label in the file"}</p>`;
+    $("gBars").innerHTML = probs.map(([k, v]) => `<div class="bar ${v === top ? "top" : ""}"><span>${k}</span><span class="t"><b style="width:${(v * 100).toFixed(1)}%;background:${GCOL[k]}"></b><u style="left:${100 * b.reject_threshold}%"></u></span><output>${v.toFixed(2)}</output></div>`).join("");
+    drawWave(j);
   }
 
-  // ------------------------------------------------------------------ monitoring and model card
+  // --- force: ten small multiples (measured vs predicted), one large plot, and the level band
+  function renderForce(el, line, b, levelsFirst) {
+    const P = b.predictions || [], ev = b.evaluation, le = b.level_evaluation, d = b.drift || {};
+    const hasMeasured = P.length && P[0].measured, hasLevels = P.length && P[0].level;
+    const levelBlock = hasLevels ? `<h3 style="margin-top:16px">Force level per window</h3>
+      <div class="tl"><span>predicted</span><div class="cells">${P.map((w, j) => `<i style="background:${LCOL[w.level]}" title="${w.time_s.toFixed(1)} s: ${w.level} (${Object.entries(w.level_probabilities).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")})"></i>`).join("")}</div>
+      ${P[0].level_measured ? `<span>measured</span><div class="cells">${P.map(w => `<i style="background:${LCOL[w.level_measured]}" title="${w.time_s.toFixed(1)} s: ${w.level_measured}"></i>`).join("")}</div>` : ""}</div>
+      <div class="legend">${Object.keys(LCOL).map(k => `<span><i style="background:${LCOL[k]}"></i>${k}${b.level_share ? ` · ${pct(b.level_share[k])}` : ""}</span>`).join("")}<span>· rest / light ≈ 25 % MVC / heavy ≈ 50 % MVC</span></div>` : "";
+    const curves = `<h3 style="margin-top:16px">Ten finger-force sensors · ${hasMeasured ? '<span style="color:var(--sky)">measured</span> vs ' : ""}<span style="color:var(--mint)">predicted</span></h3>
+      <div class="fingers" id="fingers">${b.targets.map((n, i) => `<button type="button" data-i="${i}" class="${i === finger ? "on" : ""}">${esc(n)}<canvas width="200" height="46"></canvas></button>`).join("")}</div>
+      <canvas id="forceBig" width="1180" height="260"></canvas>`;
+    el.innerHTML = line + kpiHTML([
+      ["windows", b.windows, `${b.window_size} samples (${(b.window_size / 5120 * 1000).toFixed(0)} ms), step ${b.step_size}`],
+      ["error vs measured", ev ? `${num(ev.rmse, 1)} RMSE` : "no measured force", ev ? `MAE ${num(ev.mae, 1)} · R² ${num(ev.r2, 2)} (unstable on short files)` : "add FORCE_1 … FORCE_10 to score"],
+      ["force levels", le ? `${pct(le.accuracy)} correct` : hasLevels ? "not scored" : "no level model", le ? `macro-F1 ${num(le.macro_f1, 2)} · needs FORCE_MVC` : ""],
+      ["rest drift", d.available ? (d.warning ? "warning" : "ok") : "n/a", d.available ? `mean |z| ${num(d.mean_abs_z, 2)} · ${d.flagged_channels.length} channels > 3 SD` : "no reference"],
+      ["latency", `${b.ms_per_window.toFixed(2)} ms`, `per window · ${b.duration_s.toFixed(1)} s recording`]]) +
+      (levelsFirst ? levelBlock + curves : curves + levelBlock) +
+      `<p class="note">${esc(b.unit)}. ${b.notes && b.notes.length ? esc(b.notes.join(" ")) : ""} The first ${b.calibration_s} s are the rest calibration and are not predicted.</p>`;
+    $("fingers").onclick = e => { const btn = e.target.closest("button"); if (!btn) return; finger = Number(btn.dataset.i); $("fingers").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === btn)); drawForce(b, $("forceBig"), finger, true); };
+    $("fingers").querySelectorAll("canvas").forEach((cv, i) => drawForce(b, cv, i, false));
+    drawForce(b, $("forceBig"), finger, true);
+  }
+  function drawForce(b, cv, i, big) {
+    const P = b.predictions, g = cv.getContext("2d"), W = cv.width, H = cv.height, pad = big ? 38 : 2;
+    g.clearRect(0, 0, W, H);
+    const ys = P.flatMap(w => [w.force[i], ...(w.measured ? [w.measured[i]] : [])]);
+    let lo = Math.min(0, ...ys), hi = Math.max(1, ...ys);
+    const x = k => pad + (W - pad - 6) * k / Math.max(1, P.length - 1), y = v => H - (big ? 22 : 3) - (H - (big ? 34 : 6)) * (v - lo) / (hi - lo);
+    if (big) {
+      g.strokeStyle = "#232a36"; g.fillStyle = "#7d889a"; g.font = "11px Consolas";
+      [lo, 0, hi].forEach(v => { g.beginPath(); g.moveTo(pad, y(v)); g.lineTo(W - 6, y(v)); g.stroke(); g.fillText(v.toFixed(0), 2, y(v) + 4); });
+      for (let s = Math.ceil(P[0].time_s / 5) * 5; s <= P[P.length - 1].time_s; s += 5) {
+        const k = P.findIndex(w => w.time_s >= s); if (k >= 0) g.fillText(`${s} s`, x(k) - 8, H - 6);
+      }
+    }
+    const series = [["measured", "#8fd3ff"], ["force", "#b3f690"]];
+    for (const [key, col] of series) {
+      if (!P[0][key]) continue;
+      g.strokeStyle = col; g.lineWidth = big ? 1.6 : 1; g.beginPath();
+      P.forEach((w, k) => { const v = w[key][i]; k ? g.lineTo(x(k), y(v)) : g.moveTo(x(k), y(v)); }); g.stroke();
+    }
+    if (big) { g.fillStyle = "#b3f690"; g.fillText(`FORCE_${i + 1} · predicted`, pad + 8, 14); if (P[0].measured) { g.fillStyle = "#8fd3ff"; g.fillText("measured", pad + 150, 14); } }
+  }
+
+  // --- force change: every hold of both visits, the daily medians, and the change
+  function renderChange(el, line, b) {
+    const days = b.daily.map(d => d.date), est = b.trials.map(t => t.estimate);
+    const lo = Math.min(...est), hi = Math.max(...est), span = hi - lo || 1;
+    const W = 620, H = 300, X = k => 180 + k * 300, Y = v => 260 - 220 * (v - lo + span * .1) / (span * 1.2);
+    const ticks = [0, .25, .5, .75, 1].map(f => lo - span * .1 + span * 1.2 * f).map(v => `<line x1="56" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#232a36"/><text x="50" y="${Y(v) + 4}" fill="#7d889a" font-size="11" text-anchor="end">${v.toFixed(0)}</text>`).join("");
+    const dots = b.trials.map(t => { const k = days.indexOf(t.date), j = b.trials.filter(u => u.date === t.date).indexOf(t);
+      return `<circle cx="${X(k) + (j - 2) * 14}" cy="${Y(t.estimate)}" r="6" fill="${k ? "#d5c8fc" : "#8fd3ff"}" opacity=".85"><title>${t.date} · ${t.start_s.toFixed(1)}–${t.end_s.toFixed(1)} s · ${t.estimate.toFixed(1)}</title></circle>`; }).join("");
+    const med = b.daily.map((d, k) => `<line x1="${X(k) - 50}" x2="${X(k) + 50}" y1="${Y(d.median)}" y2="${Y(d.median)}" stroke="#eef1f5" stroke-width="2.5"/><text x="${X(k) + 58}" y="${Y(d.median) + 4}" fill="#eef1f5" font-size="13">median ${d.median.toFixed(1)}</text>`).join("");
+    const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:#0d1017;border:1px solid var(--line);border-radius:8px">${ticks}
+      <text x="14" y="${H / 2}" fill="#7d889a" font-size="11" transform="rotate(-90 14 ${H / 2})" text-anchor="middle">stage-2 estimate (${esc(b.unit)})</text>
+      ${days.map((d, k) => `<text x="${X(k)}" y="${H - 12}" fill="#a4b0c1" font-size="13" text-anchor="middle">${k ? "follow-up" : "baseline"} · ${d}</text>`).join("")}
+      <line x1="${X(0)}" x2="${X(1)}" y1="${Y(b.daily[0].median)}" y2="${Y(b.daily[1].median)}" stroke="#b3f690" stroke-dasharray="6 6" stroke-width="2"/>
+      ${med}${dots}</svg>`;
+    const maxAbs = Math.max(...b.trials.flatMap(t => t.finger_medians.map(Math.abs)), 1);
+    const heat = v => { const a = Math.min(1, Math.abs(v) / maxAbs); return v >= 0 ? `rgba(179,246,144,${.15 + .85 * a})` : `rgba(255,143,155,${.15 + .85 * a})`; };
+    el.innerHTML = line + kpiHTML([
+      ["change", `${b.change >= 0 ? "+" : ""}${b.change.toFixed(1)}`, `${b.unit} · ${b.direction} than baseline`],
+      ["participant", b.patient, `protocol ${b.protocol}`],
+      ["holds", b.trials.length, b.daily.map(d => `${d.count} on ${d.date}`).join(" · ")],
+      ["visits", `${b.baseline} → ${b.followup}`, ""],
+      ["compute", `${(b.seconds * 1000).toFixed(0)} ms`, "two recordings, two model stages"]]) +
+      `<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,2fr);gap:18px;align-items:start">${svg}
+        <div class="hint" style="margin:0;line-height:1.6"><b>How to read it.</b> Each dot is one 40 % MVC hold; its height is the force the two-stage model estimates for that hold.
+        The white bar is the median of a visit's holds, and the change is <b>${b.daily[1].median.toFixed(1)} − ${b.daily[0].median.toFixed(1)} = ${b.change >= 0 ? "+" : ""}${b.change.toFixed(1)}</b>.
+        Spread within one visit (${b.daily.map(d => `${Math.min(...b.trials.filter(t => t.date === d.date).map(t => t.estimate)).toFixed(0)}–${Math.max(...b.trials.filter(t => t.date === d.date).map(t => t.estimate)).toFixed(0)}`).join(" and ")}) is the noise to compare the change against.
+        The table below lists every hold with the ten stage-1 finger medians (green positive, red negative).</div></div>` + `<table class="trials"><tr><th>visit</th><th>recording</th><th>hold (s)</th><th>stage 1 · ten finger medians</th><th>stage 2 · estimate</th></tr>${b.trials.map(t =>
+        `<tr><td>${t.date}</td><td>${esc(t.record)}</td><td>${t.start_s.toFixed(1)}–${t.end_s.toFixed(1)}</td><td class="h">${t.finger_medians.map((v, i) => `<i style="background:${heat(v)}" title="FORCE_${i + 1}: ${v.toFixed(1)}"></i>`).join("")}</td><td>${t.estimate.toFixed(2)}</td></tr>`).join("")}</table>
+      <p class="note">${esc(b.note)} Stage-1 model SHA-256 ${esc(b.stage1_sha256.slice(0, 12))}…</p>`;
+  }
+
+  // --- fatigue: level per 4 s window, and the class probabilities over time when the model gives them
+  function renderFatigue(el, line, b, withProb) {
+    const P = b.predictions || [];
+    el.innerHTML = line + kpiHTML([
+      ["windows", b.windows, "4 s windows, step 2 s"],
+      ["final level", b.final_level, "at the end of the trial"],
+      ["first “tired”", b.first_tired_s == null ? "never" : `${b.first_tired_s.toFixed(0)} s`, "start of the first tired window"],
+      ["shares", Object.entries(b.predicted_share).map(([k, v]) => pct(v)).join(" / "), Object.keys(b.predicted_share).join(" / ")],
+      ["latency", `${b.ms_per_window.toFixed(2)} ms`, "per window · reading + features + model"]]) +
+      `<div class="tl"><span>predicted</span><div class="cells">${P.map(w => `<i style="background:${FCOL[w.name]}" title="${w.start_s.toFixed(0)}–${w.end_s.toFixed(0)} s: ${w.name}"></i>`).join("")}</div></div>
+      <div class="legend">${Object.keys(FCOL).map(k => `<span><i style="background:${FCOL[k]}"></i>${k}</span>`).join("")}<span>· ${P.length ? `${P[0].start_s.toFixed(0)} – ${P[P.length - 1].end_s.toFixed(0)} s` : ""}</span></div>
+      ${withProb && P.length && P[0].probabilities ? `<h3 style="margin-top:16px">Class probabilities over the trial</h3><canvas id="fatProb" width="1180" height="220"></canvas>` : ""}
+      <p class="note">${esc(b.note)}</p>`;
+    if (withProb && P.length && P[0].probabilities) {
+      const cv = $("fatProb"), g = cv.getContext("2d"), W = cv.width, H = cv.height, x = k => 40 + (W - 50) * k / Math.max(1, P.length - 1), y = v => H - 34 - (H - 48) * v;
+      g.fillStyle = "#7d889a"; g.font = "11px Consolas"; g.textAlign = "center";
+      const every = Math.max(1, Math.ceil(P.length / 12));
+      P.forEach((w, i) => { if (i % every === 0) g.fillText(`${((w.start_s + w.end_s) / 2).toFixed(0)} s`, x(i), H - 12); });
+      g.textAlign = "left";
+      g.strokeStyle = "#232a36"; g.fillStyle = "#7d889a"; g.font = "11px Consolas";
+      [0, .5, 1].forEach(v => { g.beginPath(); g.moveTo(40, y(v)); g.lineTo(W - 10, y(v)); g.stroke(); g.fillText(v.toFixed(1), 8, y(v) + 4); });
+      Object.keys(FCOL).forEach(k => { g.strokeStyle = FCOL[k]; g.lineWidth = 2; g.beginPath(); P.forEach((w, i) => { const v = w.probabilities[k] || 0; i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); }); g.stroke(); });
+    }
+  }
+
+  // ================================================================ 5 · monitoring and model card
   async function renderMonitoring() {
+    if (isLive()) {
+      const s = LV.snap, f = v => v == null ? "—" : Number(v).toLocaleString("en");
+      const ms = LV.preds.length ? LV.preds.reduce((a, p) => a + p.ms, 0) / LV.preds.length : null;
+      $("mon").innerHTML = [["samples received", f(s && s.samples)], ["lost samples", f(s && s.lost_samples)], ["CRC errors", f(s && s.crc_errors)], ["model time / answer", ms == null ? "—" : ms.toFixed(2) + " ms"]]
+        .map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join("") + `<p class="hint" style="grid-column:1/-1;margin:0">GET ${esc(api.base)}/device/live · this connection${s && s.link ? ` · board up ${s.link.uptime_s} s, firmware missed ${s.link.dropped_samples} samples, ${s.link.bad_frames} bad ADS1292 frames, ${s.link.tx_overflows} TX overflows` : ""}</p>`;
+      const share = {}; LV.preds.forEach(p => { share[p.name] = (share[p.name] || 0) + 1 / LV.preds.length; });
+      $("monShare").innerHTML = LIVE_KEYS.filter(k => share[k]).map(k => `<div class="bar"><span>${k}</span><span class="t"><b style="width:${(100 * share[k]).toFixed(1)}%;background:${GCOL[k]}"></b></span><output>${pct(share[k])}</output></div>`).join("");
+      $("watch").innerHTML = [["Lead-off", "the board reports each electrode; an answer made while a lead is off is shaded grey."],
+        ["Link", "lost samples and CRC errors come from sequence numbers and checksums on every frame."],
+        ["Recalibrate", "after moving the electrodes, changing arm posture or a long session (sweat changes the contact)."]]
+        .map(([k, v]) => `<li><b>${esc(k)}</b> — ${esc(v)}</li>`).join("");
+      return;
+    }
+    const t = statsTask(task);
     let m = null, scope = "";
-    if (backend === "server") {
-      try { m = (await getJSON(api.base + "/metrics")).gesture; scope = `GET ${api.base}/metrics · since the server started`; } catch (e) { m = null; }
-    } else if (backend === "browser") {
-      m = {requests: session.requests, errors: session.errors, windows: session.windows,
-           ms_per_window: session.windows ? 1000 * session.seconds / session.windows : null,
-           unknown_share: session.windows ? session.unknown / session.windows : null,
-           low_confidence_share: session.windows ? session.low / session.windows : null};
+    if (mode === "server") {
+      try { m = (await getJSON(api.base + "/metrics"))[t]; scope = `GET ${api.base}/metrics · ${t} · since the server started`; } catch (e) { m = null; }
+    } else if (mode === "browser" && t === "gesture") {
+      m = {requests: session.requests, errors: session.errors, windows: session.windows, ms_per_window: session.windows ? 1000 * session.seconds / session.windows : null,
+           unknown_share: session.windows ? session.unknown / session.windows : null, predicted_share: {}};
       scope = "this browser session · the API reports the same counters at GET /metrics";
     }
-    $("monTitle").textContent = scope ? "What the running service reports" : "Monitoring";
-    const f = (v, kind) => v == null ? "—" : kind === "ms" ? v.toFixed(2) + " ms" : kind === "%" ? pct(v) : v.toLocaleString("en");
-    const items = m ? [["requests", f(m.requests)], ["errors", f(m.errors)], ["windows", f(m.windows)], ["latency / window", f(m.ms_per_window, "ms")],
-      ["unknown share", f(m.unknown_share ?? (m.windows ? 0 : null), "%")], ["low confidence", f(m.low_confidence_share ?? (m.windows ? 0 : null), "%")]] : [];
-    $("mon").innerHTML = items.map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join("") +
-      (scope ? `<p class="hint" style="grid-column:1/-1;margin:0">${esc(scope)}</p>` : "");
+    const f = (v, kind) => v == null ? "—" : kind === "ms" ? v.toFixed(2) + " ms" : v.toLocaleString("en");
+    $("mon").innerHTML = m ? [["requests", f(m.requests)], ["errors", f(m.errors)], [t === "force_change" ? "holds" : "windows", f(m.windows)], [t === "force_change" ? "model time / hold" : "model time / window", f(m.ms_per_window, "ms")]]
+      .map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join("") + `<p class="hint" style="grid-column:1/-1;margin:0">${esc(scope)}</p>` : `<p class="hint">No counters for this model.</p>`;
+    const share = m && m.predicted_share || {}, cols = {...GCOL, ...LCOL, ...FCOL, stronger: "#b3f690", weaker: "#ff8f9b"};
+    $("monShare").innerHTML = Object.entries(share).map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><span class="t"><b style="width:${(100 * v).toFixed(1)}%;background:${cols[k] || "#8fd3ff"}"></b></span><output>${pct(v)}</output></div>`).join("");
+    $("watch").innerHTML = MODELS[task].watch.map(([k, v]) => `<li><b>${esc(k)}</b> — ${esc(v)}</li>`).join("");
   }
   function renderCard() {
-    const c = card();
-    if (!c) { $("card").innerHTML = "<dt>model</dt><dd>not loaded</dd>"; return; }
-    const rows = [
-      ["model", `${c.model_class}, trained on ${c.train_subjects} people (UCI EMG for Gestures)`],
-      ["classes", Object.values(c.classes).join(" · ") + " · plus “unknown” below the threshold"],
-      ["features", `${c.features} per channel → ${3 * c.preprocessing.channels} inputs, standardised with training statistics`],
-      ["windows", `${c.preprocessing.window_size} samples (200 ms at 1 kHz), step ${c.preprocessing.step_size}; windows with a time gap over ${c.preprocessing.max_gap_ms} ms are skipped`],
-      ["held-out test", `macro-F1 ${c.metrics.macro_f1.toFixed(3)} · accuracy ${(100 * c.metrics.accuracy).toFixed(1)}% on 7 people never used for training or selection`],
-      ["reject threshold", `${c.reject_threshold} (chosen on validation people)`],
-      ["artifact", `${c.file} · SHA-256 ${c.sha256}`],
-      ["integrity", "the service refuses to load a model whose SHA-256 or scikit-learn version does not match its model card"],
-    ];
-    $("card").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+    if (isLive()) {
+      const tr = LV.snap && LV.snap.model;
+      $("cardTitle").textContent = "Gesture recognition · live device · what answers";
+      const rows = [["input", "the project's ADS1292 board, 2 channels (CH1 palmar flexors, CH2 dorsal-radial extensors), 2000 SPS, PGA 6, read by the service over USB serial"],
+        ["model", "StandardScaler + LDA, fitted in the service on this session's calibration (rest, fist, wrist flexion, wrist extension; 3 s holds, 0.5 s trimmed at both ends)"],
+        ["features", "log RMS, MAV and waveform length per channel on 200 ms windows, step 50 ms; the same causal 20–450 Hz band-pass + 50 Hz notch for calibration and live windows"],
+        ["why not the UCI model", "the UCI gesture model needs the 8 armband channels; the board has 2 at the two positions chosen from UCI (report section 7)"],
+        ["evidence", "report section 7: one wearer (S01, dry electrodes) 85.8 % leave-one-round-out; calibrating on the wearer's own round gave 89.8 % on 35 UCI people at the same two positions, a model of other people without calibration 78.4 %"],
+        ["this session", tr && !tr.error ? `${tr.source === "saved" ? `saved calibration from ${when(tr.trained_at)}: ` : ""}${tr.windows} windows, ${tr.rounds.length} round(s)${tr.accuracy != null ? `, leave-one-round-out accuracy ${(100 * tr.accuracy).toFixed(1)} %` : ""}` : "not calibrated yet"],
+        ["without calibrating", "the model of the last calibration is saved and loaded again when the board reports the same rate, gain and input; it was checked only on the wearing it came from. A model of other people (35 UCI people, same two positions) was tried on the S01 recording: 28 % without calibration, 50 % after centring on 3 s of rest, against 91 % after one own round"],
+        ["storage", "data/processed/device/gesture_live.joblib on the computer running the service (ignored by git): the fitted scaler and LDA and the calibration summary; the calibration signal itself is not written. Forget deletes it"],
+        ["code", "hardware/tools/viewer/live.py (serial, calibration, model) · src/emginsight/serving/app.py (/device/*) · firmware in hardware/"]];
+      $("card").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+      return;
+    }
+    const m = MODELS[task], c = (api && api.models[task]) || (task === "gesture" && EX && EX.models) || null;
+    $("cardTitle").textContent = `${m.title} · what answers the request`;
+    const rows = [["input", m.data], ["output", m.out], ["endpoint", `POST ${m.endpoint}`]];
+    if (c) {
+      rows.push(["artifact", `${c.file} · SHA-256 ${c.sha256}`]);
+      if (task === "gesture") rows.push(["model", `${c.model_class}, ${c.train_subjects} training people; ${c.features} per channel`], ["held-out test", `macro-F1 ${num(c.metrics.macro_f1, 3)} · accuracy ${pct1(c.metrics.accuracy)} on 7 people`], ["reject threshold", `${c.reject_threshold} (chosen on validation people)`]);
+      if (task === "force") rows.push(["model", `${c.model_class} on ${c.features} (${c.scale}), causal smoothing over ${c.smoothing} windows; ${c.train_subjects} training people`], ["held-out test", `mean R² ${num(c.metrics.test_mean_r2, 3)} · RMSE ${num(c.metrics.test_mean_rmse, 1)} · MAE ${num(c.metrics.test_mean_mae, 1)} (9 people)`], ["drift reference", c.drift_reference ? "rest log-RMS of the training records" : "not available"]);
+      if (task === "force_levels") rows.push(["model", `${c.model_class}, levels at ${c.thresholds_mvc.map(v => `${v * 100}%`).join(" / ")} of MVC, smoothing over ${c.smoothing} windows`], ["held-out test", `accuracy ${pct1(c.metrics.accuracy)} · macro-F1 ${num(c.metrics.macro_f1, 3)}`]);
+      if (task === "force_change") rows.push(["model", `${c.estimator} (alpha ${c.alpha}) on the ten stage-1 hold medians; target: ${c.target}`], ["protocols", c.protocols.join(", ")], ["stage 1", `force model SHA-256 ${c.stage1_sha256}`],
+        ["held-out test", c.test ? `${c.subjects.test} people · MAE ${num(c.test.ten.mae, 1)} vs ${num(c.test.zero.mae, 1)} for “no change”; direction right in ${c.test.ten.direction_correct} of ${c.test.ten.pairs} pairs` : ""]);
+      if (task === "fatigue") rows.push(["model", `${c.selected} on ${c.channels ? c.channels.join(", ") : "four muscles"}; ${c.window} samples per window, step ${c.step}`], ["held-out test", c.test ? `accuracy ${pct1(c.test.accuracy)} · macro-F1 ${num(c.test.macro_f1, 3)} (participants ${c.groups ? c.groups.test.join(", ") : ""})` : ""]);
+      if (task === "fatigue_single") rows.push(["model", c.selected ? `${c.selected.kind} (parameter ${c.selected.parameter}) on 5 amplitude and frequency features` : ""], ["held-out test", c.test ? `accuracy ${pct1(c.test.accuracy)} · macro-F1 ${num(c.test.macro_f1, 3)}; elapsed-time baseline macro-F1 ${num(c.elapsed_time_baseline && c.elapsed_time_baseline.macro_f1, 3)}` : ""], ["checksum", "no separate card: the SHA-256 is checked against the value in the final report, Appendix A.1"]);
+    } else rows.push(["status", mode === "browser" ? "needs the API" : "not loaded on this server"]);
+    rows.push(["integrity", "the service refuses to load a model whose SHA-256 (or scikit-learn version) does not match"], ["reproduce", m.reproduce]);
+    $("card").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   }
 
-  // ------------------------------------------------------------------ start
-  (async () => {
-    const found = await discover();
-    const want = q.get("backend");
-    setBackend(want === "browser" && CAN_BROWSER ? "browser" : found ? "server" : CAN_BROWSER ? "browser" : null);
-    if (q.get("run") === "example") { await $("useExample").onclick(); if (input) await run(); }
-  })();
+
+  // ================================================================ live device (gesture model, "Live device" input)
+  // The service reads the ADS1292 board over USB serial (hardware/tools/viewer/live.py); this page polls GET /device/live
+  // and draws what the desktop viewer draws: both channels (2 / 5 / 10 s, filtered or raw), the spectrum of the last second
+  // with MDF, the per-second RMS trend, the RMS / MNF / MDF of the last second, device settings, lead-off and link quality.
+  // The UCI model needs 8 armband channels and the board has 2, so recognition follows report section 7: the wearer
+  // calibrates, the service fits StandardScaler + LDA and answers every 50 ms.
+  const LV = {timer: null, after: 0, snap: null, wf: [], wr: [], preds: [], trend: [], spec: null, ports: [], err: null,
+              inflight: false, last: 0, lastDetail: 0, lastPrint: 0, rtt: 0, win: 5, src: "filtered", touched: false};
+  const isLive = () => task === "gesture" && mode === "server" && source.gesture === "live";
+  const LIVE_KEYS = ["rest", "fist", "wrist flexion", "wrist extension"];
+  const CHC = ["#4fc3f7", "#ffb74d"];                        // the viewer's channel colours
+  const RATES = [125, 250, 500, 1000, 2000, 4000], RANGES = [[1, "±2.4 V"], [2, "±1.2 V"], [3, "±800 mV"], [4, "±600 mV"], [6, "±400 mV"], [8, "±300 mV"], [12, "±200 mV"]];
+  const INPUTS = ["electrodes", "input shorted", "test signal"], LEADS = ["1P", "1N", "2P", "2N", "RLD"];
+  $("devRate").innerHTML = RATES.map((r, i) => `<option value="${i}">${r} SPS</option>`).join("");
+  $("devRange").innerHTML = RANGES.map(([g, l], i) => `<option value="${i}">PGA ${g} ${l}</option>`).join("");
+  $("devInput").innerHTML = INPUTS.map((n, i) => `<option value="${i}">${n}</option>`).join("");
+  ["devRate", "devRange", "devInput"].forEach(id => { $(id).onchange = () => { LV.touched = true; }; });
+
+  function liveSync() {
+    if (isLive() && !LV.timer) { LV.timer = setInterval(livePoll, 100); livePorts(); livePoll(); }
+    if (!isLive() && LV.timer) { clearInterval(LV.timer); LV.timer = null; }
+  }
+  function liveReset() { LV.wf = []; LV.wr = []; LV.preds = []; LV.trend = []; LV.spec = null; LV.after = 0; }
+  async function livePoll() {
+    if (LV.inflight || !api) return;
+    const t0 = performance.now();
+    if ((!LV.snap || !LV.snap.connected) && t0 - LV.last < 1000) return;      // idle: once a second
+    if (LV.err && t0 - LV.last < 2000) return;
+    LV.inflight = true; LV.last = t0;
+    const detail = t0 - LV.lastDetail > 500;
+    try {
+      const r = await fetch(`${api.base}/device/live?after=${LV.after}${detail ? "&detail=true" : ""}`, {cache: "no-store"});
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) { LV.err = r.status === 404 ? `${api.base} has no /device endpoints: it runs older code. Restart uvicorn from the current repository.` : typeof body.detail === "string" ? body.detail : `${r.status} ${r.statusText}`; LV.snap = null; liveRender(); return; }
+      LV.err = null; LV.rtt = performance.now() - t0;
+      if (body.samples < LV.after) liveReset();                                  // the stream restarted (new settings)
+      const keep = Math.round(10 * body.fs / body.wave.step);
+      LV.wf.push(...body.wave.filtered); LV.wr.push(...body.wave.raw);
+      if (LV.wf.length > keep) { LV.wf.splice(0, LV.wf.length - keep); LV.wr.splice(0, LV.wr.length - keep); }
+      LV.preds.push(...body.predictions);
+      const tEnd = body.samples / body.fs;
+      while (LV.preds.length && LV.preds[0].t < tEnd - 10) LV.preds.shift();
+      if (detail) { LV.lastDetail = t0; LV.trend = body.trend || []; LV.spec = body.spectrum || null; }
+      const wasCal = LV.snap && LV.snap.calibration && !LV.snap.calibration.done;
+      LV.after = body.wave.next; LV.snap = body;
+      liveRender();
+      if (wasCal && body.calibration && body.calibration.done) { termLine(`<span class="ok">calibration finished</span>`); termLine(highlight(JSON.stringify(compact(body.model), null, 2))); await pullLogs(); renderCard(); }
+      if (body.connected && t0 - LV.lastPrint > 2000) {
+        LV.lastPrint = t0;
+        const p = body.prediction;
+        termLine(`<span class="q">&gt; GET /device/live?after=…</span> <span class="r">&lt; 200</span> <span class="g">${LV.rtt.toFixed(0)} ms · ${body.samples.toLocaleString("en")} samples · ${body.received_sps == null ? "—" : body.received_sps.toFixed(0)}/s · lost ${body.lost_samples} · CRC ${body.crc_errors}${body.lead_off ? ` · LEAD OFF ${esc(body.lead_off)}` : ""}</span>${p ? ` · now <span class="s">${esc(p.name)}</span> ${p.confidence.toFixed(2)}` : ""}`);
+        pullLogs(); renderMonitoring();
+      }
+    } catch (e) { LV.err = e.message || String(e); liveRender(); }
+    finally { LV.inflight = false; }
+  }
+  async function livePorts() {
+    try {
+      const r = await fetch(`${api.base}/device/ports`, {cache: "no-store"});
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 404) throw new Error(`${api.base} has no /device endpoints: it runs older code. Stop it and start uvicorn again from the current repository.`);
+      if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : r.statusText);
+      LV.ports = body.ports; LV.err = null;
+      const data = LV.ports.find(p => p.role && p.role.includes("(data)"));
+      if (data && !(LV.snap && LV.snap.connected)) { $("portSel").dataset.opts = ""; $("portSel").value = data.device; }
+    } catch (e) { LV.ports = []; LV.err = e.message; }
+    liveRender();
+    if (LV.ports.length) { const d = LV.ports.find(p => p.role && p.role.includes("(data)")); if (d) $("portSel").value = d.device; }
+  }
+  async function devPost(path) {
+    termLine("");
+    termLine(`<span class="p">$</span> curl -X POST "${esc(api.base + path)}"`);
+    termLine(`<span class="q">&gt; POST ${esc(path)} HTTP/1.1</span>`);
+    const t0 = performance.now();
+    const r = await fetch(api.base + path, {method: "POST"});
+    const body = await r.json().catch(() => ({}));
+    termLine(`<span class="${r.ok ? "r" : "e"}">&lt; HTTP/1.1 ${r.status} ${esc(r.statusText)}</span>  <span class="g">(${(performance.now() - t0).toFixed(0)} ms)</span>  <span class="r">x-request-id: ${esc(r.headers.get("x-request-id") || "—")}</span>`);
+    termLine(highlight(JSON.stringify(compact(body), null, 2)));
+    await pullLogs();
+    if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : `${r.status} ${r.statusText}`);
+    return body;
+  }
+  async function liveAct(fn) {
+    $("fileErr").textContent = "";
+    try { await fn(); LV.last = 0; LV.lastDetail = 0; await livePoll(); renderCode(); }
+    catch (e) { $("fileErr").textContent = e.message; }
+  }
+  $("portRefresh").onclick = () => livePorts();
+  $("devConnect").onclick = () => liveAct(async () => {
+    if (LV.snap && LV.snap.connected) return devPost("/device/disconnect");
+    const port = $("portSel").value;
+    if (!port) throw new Error("No serial port. Plug in the board's USB port (not the UART port) and press ↻.");
+    await devPost(`/device/connect?port=${encodeURIComponent(port)}`);
+    liveReset(); LV.touched = false;
+  });
+  $("calBtn").onclick = () => liveAct(() => {
+    const c = LV.snap && LV.snap.calibration;
+    return c && !c.done ? devPost("/device/calibrate/cancel") : devPost(`/device/calibrate?rounds=${$("calRounds").value}`);
+  });
+  $("devApply").onclick = () => liveAct(async () => { await devPost(`/device/params?rate=${$("devRate").value}&range=${$("devRange").value}&input=${$("devInput").value}`); LV.touched = false; });
+  $("devStream").onclick = () => liveAct(() => devPost(`/device/stream?on=${!(LV.snap && LV.snap.streaming)}`));
+  $("calRounds").onchange = () => renderCode();
+  $("devLoad").onclick = () => liveAct(() => devPost("/device/model/load"));
+  $("devForget").onclick = () => liveAct(() => devPost("/device/model/forget"));
+  function when(t) { return t ? t.replace("T", " ").slice(0, 16) : "an earlier run"; }
+
+  // card 2: port, connection, settings and calibration
+  function liveRender() {
+    if (!isLive()) return;
+    const s = LV.snap, on = !!(s && s.connected), cal = s && s.calibration, calibrating = !!(cal && !cal.done), m = s && s.model;
+    const sel = $("portSel"), cur = on ? s.port : sel.value || "";
+    const ports = on && !LV.ports.some(p => p.device === s.port) ? [{device: s.port, role: "connected"}, ...LV.ports] : LV.ports;
+    const opts = ports.map(p => `<option value="${esc(p.device)}" ${p.device === cur ? "selected" : ""}>${esc(p.device)} · ${esc(p.role || p.description)}</option>`).join("");
+    if (sel.dataset.opts !== opts) { sel.innerHTML = opts || `<option value="">no serial port found</option>`; sel.dataset.opts = opts; }
+    sel.disabled = on;
+    if (on && LV.codePort !== s.port) { LV.codePort = s.port; renderCode(); }
+    $("devConnect").textContent = on ? "Disconnect" : "Connect";
+    const d = s && s.device;
+    if (d && !LV.touched) { $("devRate").value = d.rate_idx; $("devRange").value = d.range_idx; $("devInput").value = d.input_idx; }
+    ["devRate", "devRange", "devInput", "devApply"].forEach(id => { $(id).disabled = !on || calibrating; });
+    $("devStream").disabled = !on || calibrating; $("devStream").textContent = s && s.streaming ? "Stop stream" : "Start stream";
+    $("calBtn").disabled = !on || !d; $("calBtn").textContent = calibrating ? "Cancel" : m && !m.error ? "Recalibrate" : "Calibrate";
+    $("calRounds").disabled = calibrating;
+    $("inTitle").textContent = on ? `Live · ${s.port}` : "Live device";
+    $("devLine").innerHTML = LV.err ? `<span class="err">${esc(LV.err)}</span>`
+      : on ? (d ? (d.rate_sps !== 2000 || d.input_idx !== 0 ? `<span class="err">The calibration and the report use 2000 SPS with electrodes; other settings are for checking the board.</span>` : "Settings as in the report: 2000 SPS, electrodes. Range can be changed without recalibrating.") : "Port open · waiting for the board's device information…")
+      : (s && s.error ? `<span class="err">${esc(s.error)}</span> · ` : "") + (LV.ports.length && !LV.ports.some(p => p.role && p.role.includes("(data)"))
+          ? `<span class="err">Only ${esc(LV.ports.map(p => p.device + (p.role ? " (" + p.role + ")" : "")).join(", "))} found.</span> The firmware sends data on the board's other Type-C port marked <b>USB</b> (“USB serial device”, VID 303A): plug a second cable into it and press ↻. Keep the UART cable for the log, or rebuild the firmware with EMG link = UART0.`
+          : "Not connected. Flash the firmware in <code>hardware/</code>, plug in the board's <b>USB</b> port, choose it and press Connect.");
+    $("calLine").innerHTML = calibrating ? `Calibrating: round ${cal.round || 1} of ${cal.rounds} · ${(100 * cal.progress).toFixed(0)} % · follow the prompt in step 4`
+      : m && m.error ? `<span class="err">${esc(m.error)}</span>`
+      : m ? `${m.source === "saved" ? `<b>Saved calibration</b> from ${esc(when(m.trained_at))}, predicting without calibrating · ` : "Model: "}LDA on ${m.windows} windows from ${m.rounds.length} round(s) · ${m.accuracy != null ? `leave-one-round-out accuracy <b>${(100 * m.accuracy).toFixed(1)} %</b>` : "one round: no held-out accuracy (choose 2 rounds for one)"}${m.source === "saved" ? `<br><span class="err">Checked only on the wearing it was calibrated on.</span> If the electrodes were taken off or moved since, press Recalibrate.` : ""}`
+      : on ? "Next: <b>Calibrate</b> (1 round ≈ 35 s, 2 rounds ≈ 67 s). Hold rest, fist, wrist flexion and wrist extension for 3 s each when prompted; the service trains on your own windows, saves the model and reuses it next time." : "";
+    const sv = s && s.saved_model;
+    $("savedRow").hidden = !sv || (m && m.source === "saved") || calibrating;
+    if (sv) {
+      $("savedLine").innerHTML = `Saved calibration: ${esc(when(sv.trained_at))} · ${sv.windows} windows${sv.accuracy != null ? ` · ${(100 * sv.accuracy).toFixed(1)} %` : ""}${sv.matches ? "" : ` · <span class="err">made at ${sv.rate_sps} SPS, PGA ${sv.pga_gain}, input ${sv.input_idx}</span>`}`;
+      $("devLoad").disabled = !on || !d || !sv.matches || calibrating;
+    }
+    if (view === "visual" && $("lvNow")) liveDraw();
+  }
+
+  // result card: the viewer's layout
+  function renderLive(el) {
+    el.innerHTML = `<div class="lvStatus" id="lvStatus"></div>
+      <div class="lvGrid">
+        <div><div class="lvTools"><b>Signal</b>
+          <div class="seg sm" id="lvWin">${[2, 5, 10].map(w => `<button type="button" data-w="${w}" class="${w === LV.win ? "on" : ""}">${w} s</button>`).join("")}</div>
+          <div class="seg sm" id="lvSrc"><button type="button" data-s="filtered" class="${LV.src === "filtered" ? "on" : ""}">20–450 Hz + 50 Hz notch</button><button type="button" data-s="raw" class="${LV.src === "raw" ? "on" : ""}">raw</button></div></div>
+          <canvas id="lvWave" width="900" height="330"></canvas></div>
+        <div id="lvNow"></div>
+      </div>
+      <div class="lv3">
+        <div><h3>Spectrum · last 1 s</h3><canvas id="lvPsd" width="400" height="200"></canvas></div>
+        <div><h3>RMS trend · per second</h3><canvas id="lvTrend" width="400" height="200"></canvas></div>
+        <div><h3>Last 1 s · filtered</h3><table class="lvT" id="lvStats"></table><h3 style="margin-top:12px">Link</h3><table class="lvT" id="lvLink"></table></div>
+      </div>
+      <h3 style="margin-top:14px">Prediction · last 10 s <span class="hint">(one answer every 50 ms; grey = a lead was off)</span></h3><canvas id="lvTl" width="1180" height="46"></canvas>
+      <div id="lvSide" style="margin-top:12px"></div>`;
+    $("lvWin").onclick = e => { const b = e.target.closest("button"); if (!b) return; LV.win = Number(b.dataset.w); $("lvWin").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); drawLiveWave(); };
+    $("lvSrc").onclick = e => { const b = e.target.closest("button"); if (!b) return; LV.src = b.dataset.s; $("lvSrc").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); drawLiveWave(); };
+    liveDraw();
+  }
+  function liveDraw() {
+    const s = LV.snap, cal = s && s.calibration, m = s && s.model, p = s && s.prediction, d = s && s.device, on = !!(s && s.connected);
+    const chip = (ok, text, title) => `<i class="chip ${ok === null ? "na" : ok ? "ok" : "bad"}" title="${esc(title || "")}">${esc(text)}</i>`;
+    $("lvStatus").innerHTML = !on ? `<span class="dot bad"></span><b>${LV.err ? "Error" : "Not connected"}</b> <span>${esc(LV.err || (s && s.error) || "connect the board in step 2")}</span>`
+      : `<span class="dot ${s.streaming ? "ok" : "na"}"></span><b>${s.streaming ? "Streaming" : "Connected, stream stopped"}</b> <span>${esc(s.port)} · ${esc(s.versions.hardware || "board")}${s.versions.firmware ? ` · firmware ${esc(s.versions.firmware)}` : ""}${d ? ` · chip ${esc(d.chip_id)}` : ""}</span>
+         <span class="sep"></span>${d ? `<span><b>${d.rate_sps} SPS</b> (received ${s.received_sps == null ? "—" : s.received_sps.toFixed(0)}/s) · PGA ${d.pga_gain} ${esc(d.range || "")} · ${esc(INPUTS[d.input_idx] || d.input)} · RLD ${d.rld ? "on" : "off"}</span>` : "<span>waiting for device information…</span>"}
+         <span class="sep"></span><span>leads</span>${LEADS.map(k => chip(d && d.lead_off_detection ? s.leads[k] : null, k, d && !d.lead_off_detection ? "lead-off detection is off for this input" : s.leads[k] ? "on the skin" : "off")).join("")}`;
+    let now;
+    if (cal && !cal.done) {
+      const say = {start: ["Relax", "calibration starts"], prep: ["Get ready", cal.gesture], hold: ["Hold", cal.gesture], relax: ["Relax", cal.next ? `next: ${cal.next}` : "almost done"]}[cal.phase];
+      now = `<div class="cue ${cal.phase}" style="--c:${cal.phase === "hold" ? GCOL[cal.gesture] : "#3a4352"}"><small>calibration · round ${cal.round || 1} of ${cal.rounds}</small>
+        <b>${esc(say[0])}${cal.phase === "prep" || cal.phase === "hold" ? ": " + esc(cal.gesture) : ""}</b><span>${cal.left_s.toFixed(1)} s${cal.phase === "relax" || cal.phase === "start" ? " · " + esc(say[1]) : ""}</span>
+        <i style="width:${(100 * cal.progress).toFixed(1)}%"></i></div>`;
+    } else if (m && !m.error && p) {
+      now = `<div class="cue live" style="--c:${p.lead_off ? "#777" : GCOL[p.name]}"><small>prediction · ${p.t.toFixed(2)} s${m.source === "saved" ? ` · saved calibration (${esc(when(m.trained_at))})` : ""}</small><b>${esc(p.name)}</b><span>confidence ${p.confidence.toFixed(2)} · ${p.ms.toFixed(2)} ms${p.lead_off ? ` · <span class="err">lead off ${esc(p.lead_off)}</span>` : ""}</span></div>`;
+    } else now = `<div class="cue"><small>prediction</small><b>${on ? (s.saved_model && s.saved_model.matches ? "Use saved or calibrate" : "Calibrate first") : "Connect the board"}</b><span>The live model is trained on your own 3 s holds (report section 7), then answers every 50 ms. After one calibration it is saved and loaded again on the next connection. A model of other people without calibration is not offered: on the S01 recording it was right 28 % of the time (chance 25 %).</span></div>`;
+    const probs = p && m && !m.error && !(cal && !cal.done) ? p.probabilities : null;
+    now += `<div class="bars" style="margin-top:12px">${LIVE_KEYS.map(k => `<div class="bar ${probs && k === p.name ? "top" : ""}"><span>${k}</span><span class="t"><b style="width:${probs ? (100 * (probs[k] || 0)).toFixed(1) : 0}%;background:${GCOL[k]}"></b></span><output>${probs ? (probs[k] || 0).toFixed(2) : "—"}</output></div>`).join("")}</div>
+      <p class="hint" style="margin-top:10px">RMS (last 200 ms): CH1 ${s && s.rms_uv[0] != null ? s.rms_uv[0].toFixed(1) : "—"} µV · CH2 ${s && s.rms_uv[1] != null ? s.rms_uv[1].toFixed(1) : "—"} µV<br>GET /device/live every 100 ms · ${LV.rtt.toFixed(0)} ms round trip · ${s ? s.samples.toLocaleString("en") : 0} samples</p>`;
+    $("lvNow").innerHTML = now;
+    const sp = LV.spec, f1 = v => v == null ? "—" : v.toFixed(1);
+    $("lvStats").innerHTML = `<tr><th></th><th style="color:${CHC[0]}">CH1</th><th style="color:${CHC[1]}">CH2</th></tr>` +
+      [["RMS (µV)", sp && sp.rms], ["MNF (Hz)", sp && sp.mnf], ["MDF (Hz)", sp && sp.mdf]].map(([k, v]) => `<tr><td>${k}</td><td>${f1(v && v[0])}</td><td>${f1(v && v[1])}</td></tr>`).join("");
+    const L = s && s.link;
+    $("lvLink").innerHTML = s ? [["received / s", s.received_sps == null ? "—" : s.received_sps.toFixed(0)], ["frames", s.frames.toLocaleString("en")],
+      ["lost samples", s.lost_samples], ["CRC errors", s.crc_errors], ["framing / decode errors", `${s.framing_errors} / ${s.decode_errors}`],
+      ["device: missed / bad frames", L ? `${L.dropped_samples} / ${L.bad_frames}` : "—"], ["device: TX overflow / cmd errors", L ? `${L.tx_overflows} / ${L.rx_errors}` : "—"],
+      ["board uptime", L ? `${L.uptime_s} s` : "—"]].map(([k, v]) => `<tr><td>${k}</td><td colspan="2" class="${/lost|CRC/.test(k) && Number(v) > 0 ? "err" : ""}">${esc(String(v))}</td></tr>`).join("") : "";
+    $("lvSide").innerHTML = m && !m.error ? `<h3>This session's model</h3><dl class="cardlist small">
+        <dt>windows</dt><dd>${m.windows} (${LIVE_KEYS.map(k => `${k} ${m.per_gesture[k]}`).join(", ")})</dd>
+        <dt>held-out</dt><dd>${m.accuracy != null ? `leave-one-round-out accuracy ${(100 * m.accuracy).toFixed(1)} % · recall ${LIVE_KEYS.map(k => `${k} ${(100 * m.recall[k]).toFixed(0)} %`).join(", ")}` : "one round only: no held-out round"}</dd>
+        <dt>activity</dt><dd>${Object.entries(m.activity_x_rest).map(([k, v]) => `${k} ${v.map(x => x == null ? "—" : x.toFixed(1) + "×").join(" / ")}`).join(" · ")} of rest (CH1 / CH2)</dd>
+        <dt>rest RMS</dt><dd>${m.rest_rms_uv.map(v => v == null ? "—" : v.toFixed(1)).join(" / ")} µV · trained in ${(1000 * m.seconds).toFixed(0)} ms</dd></dl>`
+      : `<p class="hint">The service opens the board's serial port, filters both channels causally and keeps 30 s in memory. Calibration counts received samples, so each 3 s hold is labelled exactly; 0.5 s is trimmed at both ends. Nothing is written to disk.</p>`;
+    drawLiveWave(); drawLivePsd(); drawLiveTrend(); drawLiveTimeline();
+  }
+  function axis(g, text, x, y, align = "left") { g.fillStyle = "#7d889a"; g.font = "11px Consolas"; g.textAlign = align; g.fillText(text, x, y); g.textAlign = "left"; }
+  function drawLiveWave() {
+    const cv = $("lvWave"); if (!cv) return;
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, s = LV.snap;
+    g.clearRect(0, 0, W, H);
+    if (!s) return;
+    const L = 62, R = W - 6, bottom = H - 18, lane = (bottom - 6) / 2;
+    const n = Math.round(LV.win * s.fs / s.wave.step), buf = LV.src === "raw" ? LV.wr : LV.wf, data = buf.slice(-n);
+    for (let c = 0; c < 2; c++) {
+      let lo = Infinity, hi = -Infinity;
+      for (const b of data) { if (b[2 * c] != null) lo = Math.min(lo, b[2 * c]); if (b[2 * c + 1] != null) hi = Math.max(hi, b[2 * c + 1]); }
+      if (!isFinite(lo)) { lo = -1; hi = 1; }
+      if (LV.src === "filtered") { const a = Math.max(Math.abs(lo), Math.abs(hi), 1); lo = -a; hi = a; }
+      const pad = (hi - lo) * .05 || 1; lo -= pad; hi += pad;
+      const top = 6 + c * lane, y = v => top + (lane - 8) * (1 - (v - lo) / (hi - lo));
+      g.strokeStyle = "#1f2530"; g.lineWidth = 1;
+      [lo + pad, (lo + hi) / 2, hi - pad].forEach(v => { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(R, y(v)); g.stroke(); });
+      axis(g, `CH${c + 1}`, 4, top + 12); axis(g, (hi - pad).toFixed(0), L - 4, y(hi - pad) + 4, "right"); axis(g, (lo + pad).toFixed(0), L - 4, y(lo + pad) + 4, "right"); axis(g, "µV", 4, top + lane / 2 + 4);
+      g.strokeStyle = CHC[c]; g.beginPath();
+      const cols = R - L, per = n / cols, off = n - data.length;          // newest sample at the right edge
+      for (let px = 0; px < cols; px++) {
+        const a = Math.floor(px * per) - off, b = Math.floor((px + 1) * per) - off;
+        if (b <= 0) continue;
+        let mn = Infinity, mx = -Infinity;
+        for (let k = Math.max(0, a); k < Math.max(a + 1, b) && k < data.length; k++) { const v = data[k]; if (v[2 * c] != null) { mn = Math.min(mn, v[2 * c]); mx = Math.max(mx, v[2 * c + 1]); } }
+        if (!isFinite(mn)) continue;
+        g.moveTo(L + px + .5, y(mx)); g.lineTo(L + px + .5, Math.max(y(mn), y(mx) + 1));
+      }
+      g.stroke();
+    }
+    for (let k = 0; k <= LV.win; k += LV.win > 5 ? 2 : 1) axis(g, k ? `−${k} s` : "0", R - (R - L) * k / LV.win, H - 4, k ? "center" : "right");
+  }
+  function drawLivePsd() {
+    const cv = $("lvPsd"); if (!cv) return;
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, sp = LV.spec;
+    g.clearRect(0, 0, W, H);
+    const L = 44, R = W - 8, T = 8, B = H - 22;
+    if (!sp) { axis(g, "waiting for 1 s of clean signal…", L, H / 2); return; }
+    const all = [...sp.ch1, ...sp.ch2].filter(v => v != null), lo = Math.min(...all) - 3, hi = Math.max(...all) + 3, fmax = sp.f[sp.f.length - 1];
+    const x = f => L + (R - L) * f / fmax, y = v => B - (B - T) * (v - lo) / (hi - lo);
+    g.strokeStyle = "#1f2530";
+    for (let f = 0; f <= fmax; f += 100) { g.beginPath(); g.moveTo(x(f), T); g.lineTo(x(f), B); g.stroke(); axis(g, f + 100 > fmax ? `${f} Hz` : `${f}`, Math.min(x(f), R - 22), H - 6, "center"); }
+    axis(g, `${hi.toFixed(0)} dB`, L - 4, T + 10, "right"); axis(g, `${lo.toFixed(0)}`, L - 4, B, "right");
+    [sp.ch1, sp.ch2].forEach((p, c) => {
+      g.strokeStyle = CHC[c]; g.lineWidth = 1.5; g.setLineDash([]); g.beginPath();
+      p.forEach((v, i) => { if (v == null) return; i ? g.lineTo(x(sp.f[i]), y(v)) : g.moveTo(x(sp.f[i]), y(v)); }); g.stroke();
+      if (sp.mdf[c] != null) { g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x(sp.mdf[c]), T); g.lineTo(x(sp.mdf[c]), B); g.stroke(); g.setLineDash([]); }
+      g.fillStyle = CHC[c]; g.font = "11px Consolas"; g.fillText(`CH${c + 1} MDF ${sp.mdf[c] == null ? "—" : sp.mdf[c].toFixed(0)} Hz`, R - 118, T + 12 + 14 * c);
+    });
+    g.lineWidth = 1;
+  }
+  function drawLiveTrend() {
+    const cv = $("lvTrend"); if (!cv) return;
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, tr = LV.trend;
+    g.clearRect(0, 0, W, H);
+    const L = 44, R = W - 8, T = 8, B = H - 22;
+    if (tr.length < 2) { axis(g, "one point per second…", L, H / 2); return; }
+    const t0 = tr[0][0], t1 = tr[tr.length - 1][0], vals = tr.flatMap(r => [r[1], r[2]]).filter(v => v != null), hi = Math.max(...vals, 1) * 1.1;
+    const x = t => L + (R - L) * (t - t0) / Math.max(1, t1 - t0), y = v => B - (B - T) * v / hi;
+    tr.forEach(r => { if (r[3]) { g.fillStyle = "#ff8f9b33"; g.fillRect(x(r[0] - 1), T, Math.max(2, x(r[0]) - x(r[0] - 1)), B - T); } });
+    g.strokeStyle = "#1f2530"; [0, .5, 1].forEach(f => { g.beginPath(); g.moveTo(L, y(hi * f / 1.1)); g.lineTo(R, y(hi * f / 1.1)); g.stroke(); });
+    axis(g, `${(hi / 1.1).toFixed(0)} µV`, L - 4, y(hi / 1.1) + 4, "right"); axis(g, "0", L - 4, B, "right");
+    axis(g, `${t0.toFixed(0)} s`, L, H - 6); axis(g, `${t1.toFixed(0)} s`, R, H - 6, "right");
+    [1, 2].forEach(c => { g.strokeStyle = CHC[c - 1]; g.lineWidth = 1.5; g.beginPath(); let pen = false;
+      tr.forEach(r => { if (r[c] == null) { pen = false; return; } pen ? g.lineTo(x(r[0]), y(r[c])) : g.moveTo(x(r[0]), y(r[c])); pen = true; }); g.stroke(); });
+    g.lineWidth = 1;
+  }
+  function drawLiveTimeline() {
+    const cv = $("lvTl"); if (!cv) return;
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, s = LV.snap;
+    g.clearRect(0, 0, W, H);
+    if (!s) return;
+    const tEnd = s.samples / s.fs, x = t => (W - 4) * (1 - (tEnd - t) / 10) + 2;
+    LV.preds.forEach(p => {
+      const x0 = x(p.t - 0.05), x1 = x(p.t);
+      g.fillStyle = p.lead_off ? "#555" : GCOL[p.name]; g.globalAlpha = .35 + .65 * p.confidence;
+      g.fillRect(x0, 4, Math.max(1, x1 - x0 + .5), H - 20);
+    });
+    g.globalAlpha = 1; g.fillStyle = "#7d889a"; g.font = "11px Consolas";
+    for (let k = 0; k <= 10; k += 2) { const label = k ? `−${k} s` : "now", w = g.measureText(label).width; g.fillText(label, Math.min(W - w - 2, Math.max(2, x(tEnd - k) - w / 2)), H - 3); }
+  }
+
+  // ================================================================ start
+  $("browserOpt").hidden = !CAN_BROWSER;
+  $("apiUrl").value = q.get("api") || (sameOrigin ? location.origin : "http://localhost:8000");
+  addEventListener("keydown", e => {
+    const b = results.gesture && results.gesture.body;
+    if (task !== "gesture" || !b || !b.predictions || view !== "visual" || e.target.closest("input")) return;
+    if (e.key === "ArrowRight") pickGesture(Math.min(b.windows - 1, selected + 1));
+    if (e.key === "ArrowLeft") pickGesture(Math.max(0, selected - 1));
+  });
+  if (q.get("view") === "terminal") document.querySelector(".seg[aria-label='Result view'] [data-v=terminal]").click();
+  if (AUTO) startPoll();
+  else gateText("Start the service on this computer, then press <b>Connect</b>.", false);
 })();
 </script>
 </html>
